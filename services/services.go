@@ -17,6 +17,11 @@ import (
 )
 
 type Services struct {
+	// Chunks per embedding request, and the wait between requests that keeps
+	// a long document inside a per-minute quota.
+	EmbeddingBatch int
+	EmbeddingPause time.Duration
+
 	MaxInputChars  int
 	ChunkChars     int
 	EmbeddingModel string
@@ -38,6 +43,8 @@ func New(env *config.Env, app *laravel.App) Services {
 		// No Rewriter here: the mock generator returns a fixed sentence that would
 		// replace every follow-up question.
 		return Services{
+			// No pause: the mock embedder has no quota.
+			EmbeddingBatch: env.Int("RAG_EMBEDDING_BATCH", 20),
 			MaxInputChars:  env.Int("MAX_INPUT_CHARS", 1_000_000),
 			ChunkChars:     env.Int("LLM_CHUNK_CHARS", 2000),
 			EmbeddingModel: env.String("RAG_EMBEDDING_MODEL", "gemini-embedding-001"),
@@ -75,6 +82,8 @@ func New(env *config.Env, app *laravel.App) Services {
 	})
 	questions := rag.Questions{Embedder: embedder, Generator: chain, Rewriter: chain, MaxDistance: maxDistance}
 	return Services{
+		EmbeddingBatch: env.Int("RAG_EMBEDDING_BATCH", 20),
+		EmbeddingPause: env.Value("RAG_EMBEDDING_BATCH_PAUSE", time.Minute, time.ParseDuration),
 		MaxInputChars:  env.Int("MAX_INPUT_CHARS", 1_000_000),
 		ChunkChars:     env.Int("LLM_CHUNK_CHARS", 2000),
 		EmbeddingModel: embeddingModel,

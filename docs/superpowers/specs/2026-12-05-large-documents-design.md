@@ -36,3 +36,9 @@ Free-tier embedding quotas are not confirmed. A very large document may still ru
 
 ## Done means
 Tests with a fake embedder show batching, resume after a failed batch, cleanup on failure, and the summary cap; the existing checks pass; the large-file trial is recorded.
+
+## Amendment (2026-12-05, approved by the author)
+The first live trial got HTTP 429 on every 100-chunk request. This replaces the batch size and cleanup rules above:
+- Batches are `RAG_EMBEDDING_BATCH` chunks (default 20, at most 100), with a durable sleep of `RAG_EMBEDDING_BATCH_PAUSE` (default 60s, none in mock mode) between them. Retries wait 1, 2, then 5 minutes.
+- A failed run deletes chunks only when the index is incomplete.
+- A failed run saves the failed status before cleaning up.

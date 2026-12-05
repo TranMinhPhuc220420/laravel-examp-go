@@ -87,7 +87,7 @@ Workflows have no `make:` generator; write them and register them by hand.
 - Never log document content or API keys.
 - Tests use the mock summarizer and make no network calls.
 - RAG uses Gemini `gemini-embedding-001` at 768 dimensions in live mode; install pgvector and configure `LLM_GEMINI_API_KEY`. Migrations enable the `vector` extension, so the database role must have permission or an administrator must preinstall it.
-- Indexing is a durable workflow step. `laravel documents:index` backfills completed documents without chunks; it runs one step per 100 chunks, each validating and upserting its batch, so finished batches are not repeated; a failed run deletes the document's chunks. Only the first 10 chunks are summarized.
+- Indexing is a durable workflow step. `laravel documents:index` backfills completed documents without chunks; it runs one step per `RAG_EMBEDDING_BATCH` chunks with a pause between steps, each validating and upserting its batch, so finished batches are not repeated; a failed run deletes the chunks of a partly indexed document and keeps a complete index. Only the first 10 chunks are summarized.
 - Every RAG retrieval query filters by `documents.user_id` in the same SQL statement that ranks vectors. Keep document text and vectors out of logs, events, and Inertia props.
 - Free tiers may use submitted data for training: use sample documents only, never client data.
 

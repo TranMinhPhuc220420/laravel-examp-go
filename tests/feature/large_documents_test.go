@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/workflowtest"
 
@@ -44,15 +46,15 @@ func TestIndexingSendsChunksInBatches(t *testing.T) {
 	client := tests.New(t)
 	embedder := &batchEmbedder{}
 	services.From(client.Context()).Embedder = embedder
-	doc := createDoc(client, client.Create(factories.User), manyChunks(250))
+	doc := createDoc(client, client.Create(factories.User), manyChunks(50))
 
 	workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID}).AssertCompleted()
 
-	if !slices.Equal(embedder.sizes, []int{100, 100, 50}) {
+	if !slices.Equal(embedder.sizes, []int{20, 20, 10}) {
 		t.Fatalf("batch sizes = %v", embedder.sizes)
 	}
 	indexes := chunkIndexes(t, client.Context(), doc.ID)
-	if len(indexes) != 250 || indexes[0] != 0 || indexes[249] != 249 {
+	if len(indexes) != 50 || indexes[0] != 0 || indexes[49] != 49 {
 		t.Fatalf("got %d chunks", len(indexes))
 	}
 }
@@ -61,17 +63,17 @@ func TestAFailedBatchResumesWithoutRepeatingFinishedOnes(t *testing.T) {
 	client := tests.New(t)
 	embedder := &batchEmbedder{failOn: func(call int) bool { return call == 2 }}
 	services.From(client.Context()).Embedder = embedder
-	doc := createDoc(client, client.Create(factories.User), manyChunks(150))
+	doc := createDoc(client, client.Create(factories.User), manyChunks(30))
 
 	run := workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID})
 	run.AssertRetrying("index chunks 2")
-	client.Travel(16 * time.Second)
+	client.Travel(61 * time.Second)
 	run.Advance().AssertCompleted()
 
-	if !slices.Equal(embedder.sizes, []int{100, 50, 50}) {
+	if !slices.Equal(embedder.sizes, []int{20, 10, 10}) {
 		t.Fatalf("batch sizes = %v", embedder.sizes)
 	}
-	if got := len(chunkIndexes(t, client.Context(), doc.ID)); got != 150 {
+	if got := len(chunkIndexes(t, client.Context(), doc.ID)); got != 30 {
 		t.Fatalf("got %d chunks", got)
 	}
 }
@@ -80,10 +82,10 @@ func TestAFailedRunLeavesNoChunks(t *testing.T) {
 	client := tests.New(t)
 	// The first batch is saved; every later one fails.
 	services.From(client.Context()).Embedder = &batchEmbedder{failOn: func(call int) bool { return call > 1 }}
-	doc := createDoc(client, client.Create(factories.User), manyChunks(150))
+	doc := createDoc(client, client.Create(factories.User), manyChunks(30))
 
 	run := workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID})
-	for _, wait := range []time.Duration{16 * time.Second, 61 * time.Second, 301 * time.Second, 301 * time.Second} {
+	for _, wait := range []time.Duration{61 * time.Second, 121 * time.Second, 301 * time.Second, 301 * time.Second} {
 		client.Travel(wait)
 		run.Advance()
 	}
@@ -139,6 +141,79 @@ func TestOnlyTheBeginningOfALongDocumentIsSummarized(t *testing.T) {
 	}
 	saved, err := model.Find[models.Document](client.Context(), doc.ID)
 	if err != nil || saved.Status != models.StatusDone {
+		t.Fatalf("status %q, %v", saved.Status, err)
+	}
+}
+
+// A quota counted per minute needs the run to wait between batches.
+func TestIndexingPausesBetweenBatches(t *testing.T) {
+	client := tests.New(t)
+	embedder := &batchEmbedder{}
+	service := services.From(client.Context())
+	service.Embedder, service.EmbeddingPause = embedder, time.Minute
+	doc := createDoc(client, client.Create(factories.User), manyChunks(30))
+
+	run := workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID})
+	run.AssertSleeping()
+	if !slices.Equal(embedder.sizes, []int{20}) {
+		t.Fatalf("batch sizes before the pause = %v", embedder.sizes)
+	}
+	client.Travel(61 * time.Second)
+	run.Advance().AssertCompleted()
+
+	if !slices.Equal(embedder.sizes, []int{20, 10}) {
+		t.Fatalf("batch sizes = %v", embedder.sizes)
+	}
+}
+
+type failingSummarizer struct{}
+
+func (failingSummarizer) Summarize(context.Context, string) (llm.Summary, error) {
+	return llm.Summary{}, errors.New("groq: HTTP 429")
+}
+
+func failTheSummary(t *testing.T, client *laraveltest.Client, documentID int64) {
+	t.Helper()
+	run := workflowtest.Start(client, workflows.ProcessDocument{DocumentID: documentID})
+	client.Travel(6 * time.Second)
+	run.Advance()
+	client.Travel(31 * time.Second)
+	run.Advance().AssertFailed()
+}
+
+func TestAFailedSummaryKeepsACompleteIndex(t *testing.T) {
+	client := tests.New(t)
+	services.From(client.Context()).Summarizer = failingSummarizer{}
+	doc := createDoc(client, client.Create(factories.User), twoChunks)
+
+	failTheSummary(t, client, doc.ID)
+
+	if got := chunkIndexes(t, client.Context(), doc.ID); !slices.Equal(got, []int{0, 1}) {
+		t.Fatalf("got chunks %v", got)
+	}
+}
+
+func TestAFailedCleanupStillMarksTheDocumentFailed(t *testing.T) {
+	client := tests.New(t)
+	services.From(client.Context()).Embedder = &batchEmbedder{failOn: func(call int) bool { return call > 1 }}
+	doc := createDoc(client, client.Create(factories.User), manyChunks(30))
+	for _, statement := range []string{
+		`CREATE FUNCTION refuse_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no delete'; END $$`,
+		`CREATE TRIGGER refuse_delete BEFORE DELETE ON document_chunks FOR EACH ROW EXECUTE FUNCTION refuse_delete()`,
+	} {
+		if _, err := db.Exec(client.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run := workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID})
+	for _, wait := range []time.Duration{61 * time.Second, 121 * time.Second, 301 * time.Second, 301 * time.Second} {
+		client.Travel(wait)
+		run.Advance()
+	}
+
+	saved, err := model.Find[models.Document](client.Context(), doc.ID)
+	if err != nil || saved.Status != models.StatusFailed {
 		t.Fatalf("status %q, %v", saved.Status, err)
 	}
 }
