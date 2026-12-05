@@ -1,10 +1,109 @@
 package documents
 
 import (
+	"bytes"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+
+	"app/models"
+	"app/services"
 )
 
+type StoreDocument struct {
+	File *web.Upload `json:"file"`
+}
+
+func (f *StoreDocument) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.File, rule.Required, rule.Extensions("txt", "md"), rule.Max(1024)),
+	)
+}
+
 func Index(r *web.Request) *web.Response {
-	return inertia.Render("Board")
+	user := models.CurrentUser(r)
+
+	documents, err := model.Query[models.Document]().
+		WhereEq("user_id", user.ID).
+		Latest("id").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Board", inertia.Props{"documents": documents})
+}
+
+func Store(r *web.Request) *web.Response {
+	form, err := r.Validate[StoreDocument]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	file, err := form.File.Open()
+	if err != nil {
+		return web.Fail(err)
+	}
+	defer file.Close()
+
+	raw, err := io.ReadAll(file)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	// Strip a single leading UTF-8 BOM (0xEF 0xBB 0xBF) before storing.
+	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
+
+	if !utf8.Valid(raw) {
+		return web.Invalid("file", "The file must be valid UTF-8 text.")
+	}
+	if bytes.IndexByte(raw, 0) >= 0 {
+		return web.Invalid("file", "The file must not contain NUL bytes.")
+	}
+
+	content := string(raw)
+	if strings.TrimSpace(content) == "" {
+		return web.Invalid("file", "The file must not be empty.")
+	}
+
+	maxChars := services.From(r).MaxInputChars
+	// Count Unicode characters (runes), not UTF-8 bytes, so multi-byte text is measured fairly.
+	if utf8.RuneCountInString(content) > maxChars {
+		return web.Invalid("file", fmt.Sprintf("The file must not exceed %d characters.", maxChars))
+	}
+
+	doc := models.Document{
+		UserID:  models.CurrentUser(r).ID,
+		Title:   titleFromFilename(form.File.Name),
+		Content: content,
+		Status:  models.StatusUploaded,
+	}
+	if err := model.Create(r, &doc); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.RedirectRoute("dashboard")
+}
+
+func titleFromFilename(name string) string {
+	base := filepath.Base(name)
+	title := strings.TrimSuffix(base, filepath.Ext(base))
+	if strings.TrimSpace(title) == "" {
+		return "Untitled"
+	}
+
+	runes := []rune(title)
+	if len(runes) > 255 {
+		return string(runes[:255])
+	}
+
+	return title
 }

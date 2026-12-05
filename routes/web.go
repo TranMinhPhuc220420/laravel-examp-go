@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -27,6 +28,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Post("/logout", sessions.Destroy)
 		route.Get("/dashboard", documents.Index).Name("dashboard")
+		route.Post("/documents", documents.Store).
+			Middleware(middleware.ThrottlePerMinute(10).WithBucket("uploads"))
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {
