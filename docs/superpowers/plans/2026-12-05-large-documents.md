@@ -57,3 +57,8 @@
 - A one-chunk file uploaded right after reached Done, so the key still had quota. Likely cause (not verified): a 100-chunk request exceeds the free per-minute limit on its own, so no retry can succeed.
 - Open: smaller batches with pacing; the exact free-tier limits are unknown.
 - Review findings are also open: a summary failure deletes a complete index; a failed delete in `Failed` leaves the document stuck.
+
+## Second trial (2026-12-05), batches of 20 with a 60s pause
+
+- A made-up 100,122-character file reached Done in 202s: 61 chunks, no HTTP 429, summary marked as covering the beginning, and a chat question about a fact in chunk 50 was answered with that citation.
+- Not tried: 300,000 or 1,000,000 characters, daily quota limits, several large uploads at once.
