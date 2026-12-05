@@ -116,6 +116,10 @@ func TestProcessingADocumentSavesItsSummary(t *testing.T) {
 		"provider": "mock",
 		"error":    nil,
 	})
+	chunks, err := db.Select[models.DocumentChunk](client.Context(), "select * from document_chunks where document_id = ? order by chunk_index", doc.ID)
+	if err != nil || len(chunks) != 1 || chunks[0].ChunkIndex != 0 || chunks[0].Content != "hello world" || chunks[0].EmbeddingModel != "gemini-embedding-001" {
+		t.Fatalf("unexpected indexed chunks: %+v, %v", chunks, err)
+	}
 }
 
 func TestALongDocumentIsSummarizedInChunksAndCombined(t *testing.T) {
@@ -223,7 +227,7 @@ func TestAnAlreadySummarizedDocumentIsNotSummarizedAgain(t *testing.T) {
 	}))
 
 	run := workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID})
-	run.AssertCompleted().AssertStepNotRan("summarize chunk 1")
+	run.AssertCompleted().AssertStepNotRan("summarize chunk 1").AssertStepRan("index chunks")
 
 	client.AssertDatabaseHas("documents", db.Values{
 		"id":       doc.ID,
@@ -231,6 +235,7 @@ func TestAnAlreadySummarizedDocumentIsNotSummarizedAgain(t *testing.T) {
 		"provider": "earlier",
 		"status":   models.StatusDone,
 	})
+	client.AssertDatabaseHas("document_chunks", db.Values{"document_id": doc.ID, "chunk_index": 0, "content": "hello world"})
 }
 
 func TestADeletedDocumentFailsWithoutRetrying(t *testing.T) {

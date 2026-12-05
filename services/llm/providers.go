@@ -54,3 +54,7 @@ type unavailable struct {
 func (u unavailable) Summarize(context.Context, string) (Summary, error) {
 	return Summary{}, fmt.Errorf("%s: %s", u.name, u.err)
 }
+
+func (u unavailable) Generate(context.Context, string, string) (Generation, error) {
+	return Generation{}, fmt.Errorf("%s: %s", u.name, u.err)
+}

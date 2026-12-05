@@ -22,5 +22,6 @@ type Document struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 
-	User *User `json:"user,omitzero" model:"belongs_to"`
+	User   *User           `json:"user,omitzero" model:"belongs_to"`
+	Chunks []DocumentChunk `json:"chunks,omitzero" model:"has_many"`
 }

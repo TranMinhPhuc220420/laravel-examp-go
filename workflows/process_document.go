@@ -2,7 +2,10 @@ package workflows
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 	"app/events"
 	"app/models"
 	"app/services"
+	"app/services/embeddings"
 	"app/services/llm"
 )
 
@@ -35,6 +39,10 @@ func (p ProcessDocument) Handle(run *workflow.Run) error {
 	// their saved results, so all I/O must happen inside steps.
 	ext, err := run.Step("extract", p.extract)
 	if err != nil {
+		return err
+	}
+
+	if err := run.Do("index chunks", p.indexChunks, workflow.Tries(3), workflow.Backoff(5*time.Second, 30*time.Second), workflow.Timeout(90*time.Second)); err != nil {
 		return err
 	}
 
@@ -98,6 +106,72 @@ func (p ProcessDocument) Handle(run *workflow.Run) error {
 	}
 
 	return run.Do("finish", p.finish(finalSummary))
+}
+
+func (p ProcessDocument) indexChunks(ctx context.Context) error {
+	doc, err := model.Find[models.Document](ctx, p.DocumentID)
+	if db.IsNotFound(err) {
+		return workflow.Fatal(err)
+	}
+	if err != nil {
+		return err
+	}
+	chunks := splitIntoChunks(normalizeText(doc.Content), services.From(ctx).ChunkChars)
+	if len(chunks) == 0 {
+		return db.Transaction(ctx, func(ctx context.Context) error {
+			_, err := db.Exec(ctx, "DELETE FROM document_chunks WHERE document_id = ?", p.DocumentID)
+			return err
+		})
+	}
+	service := services.From(ctx)
+	vectors, err := service.Embedder.Embed(ctx, chunks, embeddings.TaskDocument)
+	if err != nil {
+		return err
+	}
+	if err := validateEmbeddingBatch(vectors, len(chunks)); err != nil {
+		return err
+	}
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		if _, err := db.Exec(ctx, "DELETE FROM document_chunks WHERE document_id = ?", p.DocumentID); err != nil {
+			return err
+		}
+		for i, content := range chunks {
+			if _, err := db.Exec(ctx, "INSERT INTO document_chunks (document_id, chunk_index, content, embedding, embedding_model, created_at, updated_at) VALUES (?, ?, ?, ?::vector(768), ?, now(), now())", p.DocumentID, i, content, vectorLiteral(vectors[i]), service.EmbeddingModel); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func validateEmbeddingBatch(vectors [][]float32, expected int) error {
+	if len(vectors) != expected {
+		return fmt.Errorf("embedding: expected %d vectors, got %d", expected, len(vectors))
+	}
+	for _, vector := range vectors {
+		if len(vector) != embeddings.Dimensions {
+			return fmt.Errorf("embedding: expected %d dimensions", embeddings.Dimensions)
+		}
+		for _, value := range vector {
+			if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {
+				return errors.New("embedding: invalid vector value")
+			}
+		}
+	}
+	return nil
+}
+
+func vectorLiteral(vector []float32) string {
+	var b strings.Builder
+	b.WriteByte('[')
+	for i, value := range vector {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(strconv.FormatFloat(float64(value), 'g', -1, 32))
+	}
+	b.WriteByte(']')
+	return b.String()
 }
 
 func (p ProcessDocument) Failed(ctx context.Context, err error) error {

@@ -40,25 +40,33 @@ func NewOpenAI(cfg OpenAIConfig) *OpenAI {
 }
 
 func (o *OpenAI) Summarize(ctx context.Context, text string) (Summary, error) {
+	generation, err := o.Generate(ctx, systemPrompt, text)
+	if err != nil {
+		return Summary{}, err
+	}
+	return Summary{Text: generation.Text, Provider: generation.Provider}, nil
+}
+
+func (o *OpenAI) Generate(ctx context.Context, system, user string) (Generation, error) {
 	response, err := o.client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
 		Model: o.model,
 		Messages: []openai.ChatCompletionMessageParamUnion{
-			openai.SystemMessage(systemPrompt),
-			openai.UserMessage(text),
+			openai.SystemMessage(system),
+			openai.UserMessage(user),
 		},
 	})
 	if err != nil {
 		if ctx.Err() != nil {
-			return Summary{}, ctx.Err()
+			return Generation{}, ctx.Err()
 		}
 		var providerErr *openai.Error
 		if errors.As(err, &providerErr) && providerErr.StatusCode != 0 {
-			return Summary{}, fmt.Errorf("%s: HTTP %d", o.name, providerErr.StatusCode)
+			return Generation{}, fmt.Errorf("%s: HTTP %d", o.name, providerErr.StatusCode)
 		}
-		return Summary{}, fmt.Errorf("%s: request failed or timed out", o.name)
+		return Generation{}, fmt.Errorf("%s: request failed or timed out", o.name)
 	}
 	if len(response.Choices) == 0 || strings.TrimSpace(response.Choices[0].Message.Content) == "" {
-		return Summary{}, fmt.Errorf("%s: empty reply", o.name)
+		return Generation{}, fmt.Errorf("%s: empty reply", o.name)
 	}
-	return Summary{Text: strings.TrimSpace(response.Choices[0].Message.Content), Provider: o.name}, nil
+	return Generation{Text: strings.TrimSpace(response.Choices[0].Message.Content), Provider: o.name}, nil
 }

@@ -64,6 +64,13 @@ func (m *Mock) Summarize(ctx context.Context, text string) (Summary, error) {
 	}, nil
 }
 
+func (m *Mock) Generate(ctx context.Context, system, user string) (Generation, error) {
+	if err := ctx.Err(); err != nil {
+		return Generation{}, err
+	}
+	return Generation{Text: "Mock answer based on the supplied context. [1]", Provider: "mock"}, nil
+}
+
 func (m *Mock) markFirstSeen(text string) bool {
 	// Hash the input so the mock never retains document text in memory.
 	sum := sha256.Sum256([]byte(text))

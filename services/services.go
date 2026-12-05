@@ -4,29 +4,45 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
+	"app/services/embeddings"
 	"app/services/llm"
+	"app/services/rag"
 )
 
 type Services struct {
-	MaxInputChars int
-	ChunkChars    int
-	Summarizer    llm.Summarizer
+	MaxInputChars  int
+	ChunkChars     int
+	EmbeddingModel string
+	Summarizer     llm.Summarizer
+	Generator      llm.Generator
+	Questions      rag.Questions
+	Embedder       embeddings.Embedder
 }
 
 func New(env *config.Env, app *laravel.App) Services {
 	driver := env.Value("LLM_DRIVER", "mock", parseDriver)
 	if driver == "mock" {
 		delay := env.Value("LLM_MOCK_DELAY", 2*time.Second, time.ParseDuration)
+		mock := llm.NewMock(delay)
+		embedder := embeddings.NewMock()
+		maxDistance := env.Value("RAG_MAX_COSINE_DISTANCE", 0.65, func(value string) (float64, error) {
+			return strconv.ParseFloat(value, 64)
+		})
 		return Services{
-			MaxInputChars: env.Int("MAX_INPUT_CHARS", 6000),
-			ChunkChars:    env.Int("LLM_CHUNK_CHARS", 2000),
-			Summarizer:    llm.NewMock(delay),
+			MaxInputChars:  env.Int("MAX_INPUT_CHARS", 6000),
+			ChunkChars:     env.Int("LLM_CHUNK_CHARS", 2000),
+			EmbeddingModel: env.String("RAG_EMBEDDING_MODEL", "gemini-embedding-001"),
+			Summarizer:     mock,
+			Generator:      mock,
+			Embedder:       embedder,
+			Questions:      rag.Questions{Embedder: embedder, Generator: mock, MaxDistance: maxDistance},
 		}
 	}
 
@@ -47,11 +63,23 @@ func New(env *config.Env, app *laravel.App) Services {
 			}
 		}
 	}
+	embeddingModel := env.String("RAG_EMBEDDING_MODEL", "gemini-embedding-001")
+	embeddingTimeout := env.Value("RAG_EMBEDDING_TIMEOUT", 15*time.Second, time.ParseDuration)
+	embedder := embeddings.NewGemini(env.String("LLM_GEMINI_API_KEY", ""), embeddingModel, embeddingTimeout)
 
+	chain := llm.NewChain(order, settings, timeout)
+	maxDistance := env.Value("RAG_MAX_COSINE_DISTANCE", 0.65, func(value string) (float64, error) {
+		return strconv.ParseFloat(value, 64)
+	})
+	questions := rag.Questions{Embedder: embedder, Generator: chain, MaxDistance: maxDistance}
 	return Services{
-		MaxInputChars: env.Int("MAX_INPUT_CHARS", 6000),
-		ChunkChars:    env.Int("LLM_CHUNK_CHARS", 2000),
-		Summarizer:    llm.NewChain(order, settings, timeout),
+		MaxInputChars:  env.Int("MAX_INPUT_CHARS", 6000),
+		ChunkChars:     env.Int("LLM_CHUNK_CHARS", 2000),
+		EmbeddingModel: embeddingModel,
+		Summarizer:     chain,
+		Generator:      chain,
+		Embedder:       embedder,
+		Questions:      questions,
 	}
 }
 
