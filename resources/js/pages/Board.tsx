@@ -1,4 +1,6 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
+import ConnectionBadge from '@/components/ConnectionBadge';
+import { columnFor, columns } from '@/lib/board';
 import type { Document } from '@/types/document';
 
 type AuthUser = {
@@ -9,13 +11,6 @@ type AuthUser = {
 
 type BoardProps = {
     documents?: Document[];
-};
-
-const statusBadgeClasses = (status: string) => {
-    if (status === 'failed') {
-        return 'border-red-200 bg-red-50 text-red-700';
-    }
-    return 'border-[#1b1b18]/15 bg-[#fafaf9] text-[#706f6c]';
 };
 
 type SharedProps = {
@@ -33,10 +28,11 @@ export default function Board({ documents = [] }: BoardProps) {
 
             <div className="min-h-screen bg-[#fafaf9] text-[#1b1b18]">
                 <header className="border-b border-[#1b1b18]/10 bg-white">
-                    <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+                    <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
                         <h1 className="text-lg font-semibold tracking-tight">AI Job Board</h1>
 
                         <div className="flex items-center gap-4">
+                            <ConnectionBadge />
                             {auth.user && <span className="text-sm text-[#706f6c]">{auth.user.name}</span>}
                             <Form action="/logout" method="post">
                                 {({ processing }) => (
@@ -53,7 +49,7 @@ export default function Board({ documents = [] }: BoardProps) {
                     </div>
                 </header>
 
-                <main className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8">
+                <main className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-8">
                     <section className="rounded-xl border border-[#1b1b18]/10 bg-white p-6 shadow-xs">
                         <h2 className="text-base font-semibold">Upload a document</h2>
                         <p className="mt-1 text-sm text-[#706f6c]">
@@ -85,33 +81,48 @@ export default function Board({ documents = [] }: BoardProps) {
                         </Form>
                     </section>
 
-                    <section className="rounded-xl border border-[#1b1b18]/10 bg-white p-6 shadow-xs">
-                        <h2 className="text-base font-semibold">Documents</h2>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        {columns.map((column) => {
+                            // filter keeps the server's newest-first order.
+                            const cards = documents.filter((doc) => columnFor(doc.status) === column.key);
 
-                        {documents.length === 0 ? (
-                            <p className="mt-4 text-sm text-[#706f6c]">
-                                No documents yet. Upload a text or Markdown file to get started.
-                            </p>
-                        ) : (
-                            <ul className="mt-4 divide-y divide-[#1b1b18]/10">
-                                {documents.map((doc) => (
-                                    <li key={doc.id} className="flex items-center justify-between gap-4 py-3">
-                                        <Link
-                                            href={`/documents/${doc.id}`}
-                                            className="truncate text-sm font-medium hover:underline"
-                                        >
-                                            {doc.title}
-                                        </Link>
-                                        <span
-                                            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusBadgeClasses(doc.status)}`}
-                                        >
-                                            {doc.status}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
+                            return (
+                                <section
+                                    key={column.key}
+                                    aria-labelledby={`column-${column.key}`}
+                                    className="rounded-xl border border-[#1b1b18]/10 bg-white p-4 shadow-xs"
+                                >
+                                    <h2 id={`column-${column.key}`} className="text-sm font-semibold">
+                                        {column.label}
+                                    </h2>
+
+                                    {cards.length === 0 ? (
+                                        <p className="mt-3 text-sm text-[#706f6c]">Nothing here</p>
+                                    ) : (
+                                        <ul className="mt-3 flex flex-col gap-2">
+                                            {cards.map((doc) => (
+                                                <li key={doc.id}>
+                                                    <Link
+                                                        href={`/documents/${doc.id}`}
+                                                        className="flex flex-col items-start gap-2 rounded-lg border border-[#1b1b18]/10 bg-[#fafaf9] p-3 transition hover:border-[#1b1b18]/30"
+                                                    >
+                                                        <span className="w-full truncate text-sm font-medium">
+                                                            {doc.title}
+                                                        </span>
+                                                        {doc.status === 'failed' && (
+                                                            <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
+                                                                Failed
+                                                            </span>
+                                                        )}
+                                                    </Link>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </section>
+                            );
+                        })}
+                    </div>
                 </main>
             </div>
         </>
