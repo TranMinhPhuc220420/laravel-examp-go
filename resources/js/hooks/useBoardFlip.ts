@@ -27,6 +27,7 @@ export function useBoardFlip(documents: Document[]) {
     const placements = useRef<Map<number, Placement> | null>(null);
     const flipState = useRef<Flip.FlipState | null>(null);
     const changes = useRef<BoardChanges | null>(null);
+    const intro = useRef<gsap.core.Tween | null>(null);
 
     // A new prop is not rendered right away. This runs while the DOM still shows
     // the old columns, so card positions can be captured first. The re-render from
@@ -44,6 +45,9 @@ export function useBoardFlip(documents: Document[]) {
         const changed = diff.moved.length + diff.entered.length + diff.failed.length > 0;
         if (changed && !prefersReducedMotion()) {
             const cards = cardsIn(scope.current);
+            // Flip puts back the inline styles it captured, so a half-finished intro
+            // would leave cards invisible for good. Finish it first.
+            intro.current?.progress(1);
             flipState.current = Flip.getState(cards);
             // The state above holds the mid-flight positions. Finishing the old flip
             // now removes its inline styles, which killing it would leave behind.
@@ -61,7 +65,13 @@ export function useBoardFlip(documents: Document[]) {
             if (cards.length === 0 || prefersReducedMotion()) {
                 return;
             }
-            gsap.from(cards, { opacity: 0, y: 8, stagger: 0.04, duration: ENTER, clearProps: 'opacity,transform' });
+            intro.current = gsap.from(cards, {
+                opacity: 0,
+                y: 8,
+                stagger: 0.04,
+                duration: ENTER,
+                clearProps: 'opacity,transform',
+            });
         },
         { scope },
     );
@@ -83,7 +93,6 @@ export function useBoardFlip(documents: Document[]) {
                 targets: cards,
                 duration: MOVE,
                 ease: 'power2.inOut',
-                absolute: true,
                 onEnter: (elements) =>
                     gsap.fromTo(
                         elements,
