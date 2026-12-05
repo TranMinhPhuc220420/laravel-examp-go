@@ -9,4 +9,5 @@ var All = []db.Migration{
 	{Name: "2026_12_05_094049_create_documents_table", Run: createDocumentsTable},
 	{Name: "2026_12_05_095931_create_workflow_tables", Run: createWorkflowTables},
 	{Name: "2026_12_05_125714_create_document_chunks_table", Run: createDocumentChunksTable},
+	{Name: "2026_12_05_140133_create_conversations_and_messages_tables", Run: createConversationsAndMessagesTables},
 }

@@ -5,11 +5,12 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/chats"
 	"app/handlers/documents"
-	"app/handlers/questions"
 	"app/handlers/registrations"
 	"app/handlers/sessions"
 	"app/handlers/welcome"
@@ -30,8 +31,14 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/dashboard", documents.Index).Name("dashboard")
 		route.Get("/documents/{document}", documents.Show).Name("documents.show")
 		route.Post("/documents", documents.Store)
-		route.Get("/ask", questions.Index).Name("questions.index")
-		route.Post("/questions", questions.Ask).Name("questions.ask")
+		// Each message calls paid or quota-limited providers; one count covers both routes.
+		throttle := middleware.ThrottlePerMinute(20).WithBucket("chat")
+		route.Get("/chats", chats.Index).Name("chats.index")
+		route.Post("/chats", chats.Store).Name("chats.store").Middleware(throttle).Timeout(chats.RouteTimeout)
+		route.Get("/chats/{conversation}", chats.Show).Name("chats.show")
+		route.Post("/chats/{conversation}/messages", chats.Reply).Name("chats.reply").Middleware(throttle).Timeout(chats.RouteTimeout)
+		route.Delete("/chats/{conversation}", chats.Destroy).Name("chats.destroy")
+		route.Redirect("/ask", "/chats")
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {

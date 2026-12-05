@@ -36,8 +36,10 @@ type Answer struct {
 }
 
 type Questions struct {
-	Embedder    embeddings.Embedder
-	Generator   llm.Generator
+	Embedder  embeddings.Embedder
+	Generator llm.Generator
+	// Rewriter phrases follow-up messages as standalone questions; nil searches them as typed.
+	Rewriter    llm.Generator
 	MaxDistance float64
 }
 
@@ -70,7 +72,7 @@ func (q Questions) Answer(ctx context.Context, userID int64, question string) (A
 	}
 	distanceLimit := q.MaxDistance
 	if distanceLimit <= 0 || distanceLimit > 2 || math.IsNaN(distanceLimit) {
-		distanceLimit = 0.65
+		distanceLimit = 0.45
 	}
 	vector := vectorLiteral(vectors[0])
 	passages, err := db.Select[passage](ctx, `

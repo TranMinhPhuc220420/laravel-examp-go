@@ -58,7 +58,7 @@ Laravel for Go is in beta. Check the installed framework docs (see "Skills locat
 - `services/llm/` — `Summarizer` interface, mock, OpenAI-compatible adapter, fallback
 - `services/embeddings/` — embedding interface, deterministic mock, Gemini REST adapter
 - `services/rag/` — owner-scoped vector retrieval and grounded question answering
-- `handlers/questions/` — authenticated RAG page and question endpoint
+- `handlers/chats/` — saved conversations with follow-up rewriting and cited answers
 - `workflows/` — document processing workflow, listed in `workflows.All` and wired as `Workflows: workflows.All`
 - `events/` — status events broadcast on private channels, authorized in `routes/channels.go`
 - `resources/js/pages/` — board and upload pages
