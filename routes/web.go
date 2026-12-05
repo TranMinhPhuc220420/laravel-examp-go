@@ -5,11 +5,11 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
-	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
 	"app/handlers/documents"
+	"app/handlers/questions"
 	"app/handlers/registrations"
 	"app/handlers/sessions"
 	"app/handlers/welcome"
@@ -29,8 +29,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/logout", sessions.Destroy)
 		route.Get("/dashboard", documents.Index).Name("dashboard")
 		route.Get("/documents/{document}", documents.Show).Name("documents.show")
-		route.Post("/documents", documents.Store).
-			Middleware(middleware.ThrottlePerMinute(10).WithBucket("uploads"))
+		route.Post("/documents", documents.Store)
+		route.Get("/ask", questions.Index).Name("questions.index")
+		route.Post("/questions", questions.Ask).Name("questions.ask")
 	})
 
 	route.Fallback(func(*web.Request) *web.Response {

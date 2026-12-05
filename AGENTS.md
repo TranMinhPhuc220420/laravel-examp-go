@@ -47,7 +47,7 @@ Tests need a running PostgreSQL server. `tests.New` uses `DATABASE_URL` from `.e
 
 ## Project: AI Job Board
 
-Portfolio project and Go learning exercise. A user uploads a document, a durable workflow extracts and summarizes it with an LLM, and a board shows progress in realtime.
+Portfolio project and Go learning exercise. A user uploads a document, a durable workflow summarizes it and indexes its chunks with Gemini embeddings in PostgreSQL + pgvector, and the board shows progress in realtime. Signed-in users can ask questions against only their own indexed documents and receive citations.
 
 The design is in `docs/superpowers/specs/2026-12-05-ai-job-board-design.md`. Read it before adding features. Its status line says whether it is approved; do not build from a draft.
 
@@ -56,6 +56,9 @@ Laravel for Go is in beta. Check the installed framework docs (see "Skills locat
 ### Planned layout (create as needed)
 
 - `services/llm/` — `Summarizer` interface, mock, OpenAI-compatible adapter, fallback
+- `services/embeddings/` — embedding interface, deterministic mock, Gemini REST adapter
+- `services/rag/` — owner-scoped vector retrieval and grounded question answering
+- `handlers/questions/` — authenticated RAG page and question endpoint
 - `workflows/` — document processing workflow, listed in `workflows.All` and wired as `Workflows: workflows.All`
 - `events/` — status events broadcast on private channels, authorized in `routes/channels.go`
 - `resources/js/pages/` — board and upload pages
@@ -78,11 +81,14 @@ Workflows have no `make:` generator; write them and register them by hand.
 
 ### LLM rules
 
-- Application code depends on the `Summarizer` interface, never on a provider SDK.
+- Application code depends on `Summarizer`, `Generator`, and `embeddings.Embedder` interfaces, never directly on provider SDKs. Set `LLM_DRIVER=live` to use Gemini, then fall back to Groq, OpenRouter, Hugging Face, and Cloudflare Workers AI; `LLM_PROVIDERS` configures the text provider order.
 - Providers are configured through `.env`; never hardcode keys or model IDs.
 - API keys stay server side. Never expose them through Inertia props or `VITE_` variables.
 - Never log document content or API keys.
 - Tests use the mock summarizer and make no network calls.
+- RAG uses Gemini `gemini-embedding-001` at 768 dimensions in live mode; install pgvector and configure `LLM_GEMINI_API_KEY`. Migrations enable the `vector` extension, so the database role must have permission or an administrator must preinstall it.
+- Indexing is a durable workflow step. `laravel documents:index` backfills completed documents without chunks; retries validate the complete embedding batch before atomically replacing stored chunks.
+- Every RAG retrieval query filters by `documents.user_id` in the same SQL statement that ranks vectors. Keep document text and vectors out of logs, events, and Inertia props.
 - Free tiers may use submitted data for training: use sample documents only, never client data.
 
 ### Frontend
