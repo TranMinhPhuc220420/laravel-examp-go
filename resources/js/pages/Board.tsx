@@ -1,5 +1,6 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import ConnectionBadge from '@/components/ConnectionBadge';
+import { useBoardFlip } from '@/hooks/useBoardFlip';
 import { columnFor, columns } from '@/lib/board';
 import type { Document } from '@/types/document';
 
@@ -19,7 +20,12 @@ type SharedProps = {
     };
 };
 
-export default function Board({ documents = [] }: BoardProps) {
+// A default of [] written in the signature would be a new array on every render,
+// which useBoardFlip would read as new data each time.
+const noDocuments: Document[] = [];
+
+export default function Board({ documents = noDocuments }: BoardProps) {
+    const { scope, rendered } = useBoardFlip(documents);
     const { auth } = usePage<SharedProps>().props;
 
     return (
@@ -81,10 +87,10 @@ export default function Board({ documents = [] }: BoardProps) {
                         </Form>
                     </section>
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div ref={scope} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         {columns.map((column) => {
                             // filter keeps the server's newest-first order.
-                            const cards = documents.filter((doc) => columnFor(doc.status) === column.key);
+                            const cards = rendered.filter((doc) => columnFor(doc.status) === column.key);
 
                             return (
                                 <section
@@ -101,7 +107,7 @@ export default function Board({ documents = [] }: BoardProps) {
                                     ) : (
                                         <ul className="mt-3 flex flex-col gap-2">
                                             {cards.map((doc) => (
-                                                <li key={doc.id}>
+                                                <li key={doc.id} data-card data-flip-id={doc.id}>
                                                     <Link
                                                         href={`/documents/${doc.id}`}
                                                         className="flex flex-col items-start gap-2 rounded-lg border border-[#1b1b18]/10 bg-[#fafaf9] p-3 transition hover:border-[#1b1b18]/30"
