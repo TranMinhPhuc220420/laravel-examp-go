@@ -67,7 +67,7 @@ Run `laravel make:migration create_document_chunks_table`, then implement extens
 
 Use a database-only representation for the pgvector value if the installed driver cannot scan it directly; vector reads and writes may use `embedding::text` and a bound vector literal cast with `?::vector(768)`. Never interpolate vector text into SQL.
 
-- [ ] **Step 5: Run focused tests and commit** — implementation is present; rerun is blocked because PostgreSQL does not have pgvector installed.
+- [x] **Step 5: Run focused tests and commit** — passed 2026-12-05 once pgvector was installed; committed with the whole milestone in `be746c5` (fixes in `e66677a`).
 
 Run: `go test ./tests/feature -run 'TestDocumentChunk' -v`, then all global checks.
 
@@ -107,7 +107,7 @@ Use the native `batchEmbedContents` API with output dimension 768. Send credenti
 
 Use the deterministic mock with `LLM_DRIVER=mock`; configure the Gemini embedder from environment for `live`. Do not reject missing credentials while constructing services.
 
-- [ ] **Step 5: Run tests and commit** — focused tests pass; milestone commit remains pending the PostgreSQL-backed acceptance checks.
+- [x] **Step 5: Run tests and commit** — passed 2026-12-05 once pgvector was installed; committed with the whole milestone in `be746c5` (fixes in `e66677a`).
 
 Run: `go test ./services/embeddings ./services -v`, then all global checks.
 
@@ -129,15 +129,15 @@ git commit -m "feat: add Gemini document embeddings"
 - Every workflow retry uses the existing failure handler; exhausted embedding retries mark the document failed with a sanitized error. The document reaches `done` only after index and summary steps have both succeeded.
 - Produces registered `documents:index` command: find completed documents without chunks and start `ProcessDocument` with `workflow.PurgeWhenFinished().StartOnce(ctx, "documents.rag.index.<id>", ...)`.
 
-- [x] **Step 1: Write workflow tests for new uploads and replay**
+- [ ] **Step 1: Write workflow tests for new uploads and replay** — partial: only batch validation (`TestValidateEmbeddingBatchRejectsPartialOrMalformedResults`) and the saved-summary replay are tested. No test shows that a partial result saves no rows, or that a replay does not duplicate chunks.
 
 Use a deterministic fake embedder to assert the expected texts/task type and one saved row per chunk. Add tests proving an already-saved summary is indexed without another summarizer call, a partial embedding result saves no chunks, and replay does not duplicate chunks.
 
-- [x] **Step 2: Write backfill command tests**
+- [ ] **Step 2: Write backfill command tests** — partial: the command's document selection is tested (`tests/feature/index_documents_test.go`). A second invocation while a run is pending is not.
 
 Create completed documents with and without chunk rows. Assert the command starts one workflow only for documents missing an index; a second invocation while that run is pending must not start a duplicate.
 
-- [ ] **Step 3: Run the focused tests to verify they fail** — blocked at database setup by missing pgvector.
+- [ ] **Step 3: Run the focused tests to verify they fail** — not observed: the implementation existed before the tests could run. The tests pass now.
 
 Run: `go test ./workflows ./commands -run 'Index|Embedding|Backfill' -v`
 Expected: FAIL because there is no indexing step or command.
@@ -150,7 +150,7 @@ Place it after the existing `extract` step and before its `HasSummary` early ret
 
 Run `laravel make:command IndexDocuments` so the generator registers the command in `commands.All`. Give it the CLI name `documents:index`. It selects only `done` documents without chunk records, orders by ID, and uses a bounded/keyset scan. Start each run once with purge-on-finish so workflow payloads do not retain document content. Preserve existing summaries: the replayed workflow detects the saved summary and skips summarization.
 
-- [ ] **Step 6: Run focused tests and commit** — implementation compiles; database-backed tests cannot start without pgvector.
+- [x] **Step 6: Run focused tests and commit** — passed 2026-12-05 once pgvector was installed; committed with the whole milestone in `be746c5` (fixes in `e66677a`).
 
 Run: `go test ./workflows ./commands -run 'Index|Embedding|Backfill' -v`, then all global checks.
 
@@ -176,7 +176,7 @@ git commit -m "feat: index document chunks in the durable workflow"
 
 Assert the exact supplied system/user messages, provider name, sanitized HTTP/transport errors, no SDK retry, fallback order, context cancellation, and deterministic mock output. Existing summary tests must continue to pass unchanged.
 
-- [ ] **Step 2: Run the focused tests to verify they fail** — the implementation was added before this RED check; package tests pass now.
+- [ ] **Step 2: Run the focused tests to verify they fail** — not observed: the implementation existed before the tests could run. The tests pass now.
 
 Run: `go test ./services/llm ./services -run 'Generate|Summar' -v`
 Expected: FAIL because `Generator` is not available.
@@ -185,7 +185,7 @@ Expected: FAIL because `Generator` is not available.
 
 Keep the OpenAI-compatible SDK import inside `services/llm`. Preserve the current `Summarizer` contract and exact existing summary prompt.
 
-- [ ] **Step 4: Run focused tests and commit** — provider tests pass; milestone commit remains pending the database-backed checks.
+- [x] **Step 4: Run focused tests and commit** — passed 2026-12-05 once pgvector was installed; committed with the whole milestone in `be746c5` (fixes in `e66677a`).
 
 Run: `go test ./services/llm ./services -run 'Generate|Summar' -v`, then all global checks.
 
@@ -209,15 +209,15 @@ git commit -m "feat: generate grounded answers with the LLM provider chain"
 - Prompt labels retrieved passages `[1]`, `[2]`, etc. Return only citations whose labels occur in the generated answer and map to passages actually returned by the owner-scoped query.
 - Bound the question at 1,000 runes and the complete prompt context at 12,000 runes. Never log the question, retrieved text, or prompt.
 
-- [x] **Step 1: Write failing retrieval tests**
+- [ ] **Step 1: Write failing retrieval tests** — partial: owner scoping is tested. Ranking order among several passages and malformed vector lengths are not.
 
 Use test vectors with known cosine ordering. Assert the top passages are ranked correctly, the owner filter excludes another user's closer chunk, malformed vector lengths are rejected, and the query binds the user ID/vector rather than interpolating them.
 
-- [x] **Step 2: Write failing answer-service tests**
+- [ ] **Step 2: Write failing answer-service tests** — partial: citation mapping, the context bound, and no-evidence are tested. The `TaskQuery` task and the untrusted-text system instruction are not asserted.
 
 Assert query embedding uses `TaskQuery`, the generator receives the question plus only retrieved evidence and the untrusted-text instruction, known source markers map to title/document/chunk, unknown markers are not returned as citations, the context bound is enforced, and no-evidence skips generation.
 
-- [ ] **Step 3: Run the focused tests to verify they fail** — owner-scoped retrieval feature tests are blocked at migration setup by missing pgvector.
+- [ ] **Step 3: Run the focused tests to verify they fail** — not observed: the implementation existed before the tests could run. The tests pass now.
 
 Run: `go test ./services/rag -v`
 Expected: FAIL because the retrieval and question service do not exist.
@@ -226,7 +226,7 @@ Expected: FAIL because the retrieval and question service do not exist.
 
 Pass vector literals as bound strings and cast with `?::vector(768)`; select `embedding::text` only where needed. Keep identifiers and SQL expressions fixed in code. Use `db.Select`/`db.Exec` with Laravel's context so the query participates in app transactions and the database listener.
 
-- [ ] **Step 5: Wire `Questions` into `services.New` and run focused package tests** — focused package tests pass; commit and DB-backed acceptance remain pending.
+- [x] **Step 5: Wire `Questions` into `services.New` and run focused package tests** — passed 2026-12-05 once pgvector was installed; committed with the whole milestone in `be746c5` (fixes in `e66677a`).
 
 Run: `go test ./services/rag ./services/... -v`, then all global checks.
 
@@ -246,7 +246,7 @@ git commit -m "feat: retrieve owner-scoped passages for RAG answers"
 - Authenticated `POST /questions` validates `question` (required, max 1,000 Unicode characters), calls `services.From(r).Questions.Answer` with `models.CurrentUser(r).ID`, and returns JSON `{answer, provider, sources}`. It does not accept a user ID or document scope from the request.
 - UI sends a one-shot question, shows loading/error/no-evidence states, renders the answer, and displays each source as a link to `/documents/{id}` with title and one-based chunk number.
 
-- [x] **Step 1: Write feature tests for auth, validation, citations, and privacy**
+- [ ] **Step 1: Write feature tests for auth, validation, citations, and privacy** — partial: auth, validation, and page privacy are tested. No endpoint test returns cited JSON.
 
 Use local HTTP test servers or configured fakes. Assert guests are redirected, valid questions return cited JSON, overlong questions fail validation, a second user's passage is neither sent to the generator nor returned, and page props contain no document content or vectors.
 
@@ -262,17 +262,17 @@ Use the existing React/TypeScript and Tailwind patterns. Escape rendered answer/
 
 Add `RAG_EMBEDDING_MODEL`, `RAG_EMBEDDING_TIMEOUT`, `RAG_MAX_COSINE_DISTANCE=0.65`, and the fixed 768 dimension to `.env.example`; explain pgvector installation/extension permissions, `LLM_GEMINI_API_KEY` reuse, and `laravel documents:index` for existing records. Update `AGENTS.md` architecture/LLM rules and README feature/setup sections.
 
-- [ ] **Step 5: Run feature tests and all checks** — static, service, and frontend checks pass; PostgreSQL feature tests stop at missing pgvector.
+- [x] **Step 5: Run feature tests and all checks** — all checks passed 2026-12-05 with outbound proxying disabled.
 
 Run: `go test ./tests/feature -run 'Question|RAG|Index' -v`, then `gofmt -l .`, `go vet ./...`, `go test ./...`, `npm run check`, and `npm test`.
 
-- [ ] **Step 6: Commit the finished milestone** — pending database-backed acceptance checks.
+- [x] **Step 6: Commit the finished milestone** — passed 2026-12-05 once pgvector was installed; committed with the whole milestone in `be746c5` (fixes in `e66677a`).
 
 ```bash
 git add handlers/questions routes/web.go resources/js tests/feature/questions_test.go .env.example AGENTS.md README.md
 git commit -m "feat: answer questions with cited document retrieval"
 ```
 
-- [ ] **Step 7: Manual live check** — requires pgvector and configured live provider credentials.
+- [ ] **Step 7: Manual live check** — pending: not run yet.
 
 With pgvector installed and the author's existing Gemini/LLM keys configured, upload one short sample document, wait for `done`, and ask a question answered by that sample. Confirm the answer cites the document and chunk, then ask an unrelated question and confirm the no-evidence response. Do not print or log keys or document contents; report the provider and pass/fail only.
