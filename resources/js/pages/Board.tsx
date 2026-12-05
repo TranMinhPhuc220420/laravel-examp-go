@@ -39,8 +39,8 @@ export default function Board({ documents = noDocuments }: BoardProps) {
 
                         <div className="flex items-center gap-4">
                             <ConnectionBadge />
-                            <Link href="/ask" className="text-sm font-medium underline-offset-4 hover:underline">
-                                Ask documents
+                            <Link href="/chats" className="text-sm font-medium underline-offset-4 hover:underline">
+                                Chat
                             </Link>
                             {auth.user && <span className="text-sm text-[#706f6c]">{auth.user.name}</span>}
                             <Form action="/logout" method="post">
