@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"app/services/llm"
 )
@@ -94,5 +95,26 @@ func TestCondenseFallsBackToTheMessage(t *testing.T) {
 				t.Fatalf("got %q", got)
 			}
 		})
+	}
+}
+
+type deadlineRewriter struct {
+	remaining time.Duration
+	bounded   bool
+}
+
+func (d *deadlineRewriter) Generate(ctx context.Context, _, _ string) (llm.Generation, error) {
+	deadline, ok := ctx.Deadline()
+	d.bounded, d.remaining = ok, time.Until(deadline)
+	return llm.Generation{Text: "standalone"}, nil
+}
+
+func TestCondenseGivesTheRewriteItsOwnShortBudget(t *testing.T) {
+	r := &deadlineRewriter{}
+	Questions{Rewriter: r}.condense(context.Background(), []Turn{{"user", "x"}}, "and?")
+
+	// Rewriting is optional, so it must not use up the time the answer needs.
+	if !r.bounded || r.remaining > 8*time.Second {
+		t.Fatalf("bounded=%v remaining=%v", r.bounded, r.remaining)
 	}
 }

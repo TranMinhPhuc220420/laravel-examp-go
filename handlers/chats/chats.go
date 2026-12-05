@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -26,6 +27,12 @@ const (
 	maxConversations = 50
 	historyMessages  = 6
 	replyFailed      = "Couldn't get an answer right now. Please try again."
+
+	// A turn makes several model calls in a row, so it needs more than the 30s
+	// route default. The calls give up first, which leaves time to answer with
+	// replyFailed instead of the route's 503.
+	replyBudget  = 75 * time.Second
+	RouteTimeout = 90 * time.Second
 )
 
 type messageForm struct {
@@ -175,7 +182,10 @@ func recentTurns(ctx context.Context, conversationID int64) ([]rag.Turn, error) 
 }
 
 func answerTurn(r *web.Request, history []rag.Turn, message string) (rag.Answer, *web.Response) {
-	answer, err := services.From(r).Questions.Reply(r, models.CurrentUser(r).ID, history, message)
+	ctx, cancel := context.WithTimeout(r, replyBudget)
+	defer cancel() // releases the timer once the answer is in
+
+	answer, err := services.From(r).Questions.Reply(ctx, models.CurrentUser(r).ID, history, message)
 	if err != nil {
 		// Provider errors are already sanitized; message text is never logged.
 		slog.WarnContext(r, "chat: reply failed", "error", err)

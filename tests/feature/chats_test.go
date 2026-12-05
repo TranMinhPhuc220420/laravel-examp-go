@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"go.laravel.com/db"
@@ -322,5 +323,36 @@ func TestChatPostsAreThrottled(t *testing.T) {
 func content(role, text string) func(*factory.Faker, *models.Message) {
 	return func(_ *factory.Faker, message *models.Message) {
 		message.Role, message.Content = role, text
+	}
+}
+
+type deadlineGenerator struct{ remaining time.Duration }
+
+func (g *deadlineGenerator) Generate(ctx context.Context, _, _ string) (llm.Generation, error) {
+	if deadline, ok := ctx.Deadline(); ok {
+		g.remaining = time.Until(deadline)
+	}
+	return llm.Generation{Text: "answer [1]", Provider: "test"}, nil
+}
+
+// A turn makes several model calls in a row. The answer has to be allowed more
+// than the 30s route default, yet give up before the route does, so that a slow
+// provider ends in the retry message and not in a 503 page.
+func TestAChatTurnOutlastsTheDefaultRouteTimeout(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	insertChunk(t, client, createDoc(client, user, "evidence").ID, "evidence", axisVector(0))
+	generator := &deadlineGenerator{}
+	services.From(client.Context()).Questions = rag.Questions{Embedder: fixedEmbedder{vector: axisVector(0)}, Generator: generator}
+	conversation := client.Create(factories.Conversation.For("user", user))
+	acting := client.ActingAs(&user)
+
+	for _, path := range []string{"/chats", fmt.Sprintf("/chats/%d/messages", conversation.ID)} {
+		generator.remaining = 0
+		acting.Post(path, say("hello"))
+
+		if generator.remaining < 60*time.Second || generator.remaining > 80*time.Second {
+			t.Errorf("%s: the answer had %v left", path, generator.remaining)
+		}
 	}
 }
