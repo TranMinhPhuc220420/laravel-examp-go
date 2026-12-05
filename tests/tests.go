@@ -18,6 +18,8 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"CACHE_STORE":          "memory",
 			"FEATURE_STORE":        "memory",
 			"INERTIA_SSR":          "false",
+			"LLM_DRIVER":           "mock",
+			"LLM_MOCK_DELAY":       "0s",
 			"MAIL_MAILER":          "log",
 			"OTEL_SDK_DISABLED":    "true",
 			"QUEUE_CONNECTION":     "sync",
