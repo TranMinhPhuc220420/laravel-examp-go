@@ -19,6 +19,7 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/workflows"
 )
 
 func Options() laravel.Options {
@@ -49,6 +50,7 @@ func Options() laravel.Options {
 		Schedule:  commands.Schedule,
 		Listeners: listeners.All,
 		Jobs:      jobs.All,
+		Workflows: workflows.All,
 
 		Services: laravel.BuildServices(services.New),
 	}
