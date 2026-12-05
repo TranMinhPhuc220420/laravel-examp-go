@@ -129,11 +129,11 @@ git commit -m "feat: add Gemini document embeddings"
 - Every workflow retry uses the existing failure handler; exhausted embedding retries mark the document failed with a sanitized error. The document reaches `done` only after index and summary steps have both succeeded.
 - Produces registered `documents:index` command: find completed documents without chunks and start `ProcessDocument` with `workflow.PurgeWhenFinished().StartOnce(ctx, "documents.rag.index.<id>", ...)`.
 
-- [ ] **Step 1: Write workflow tests for new uploads and replay** — partial: only batch validation (`TestValidateEmbeddingBatchRejectsPartialOrMalformedResults`) and the saved-summary replay are tested. No test shows that a partial result saves no rows, or that a replay does not duplicate chunks.
+- [x] **Step 1: Write workflow tests for new uploads and replay** — tests completed 2026-12-05, after the implementation; each new test was seen to fail with its behavior deliberately broken.
 
 Use a deterministic fake embedder to assert the expected texts/task type and one saved row per chunk. Add tests proving an already-saved summary is indexed without another summarizer call, a partial embedding result saves no chunks, and replay does not duplicate chunks.
 
-- [ ] **Step 2: Write backfill command tests** — partial: the command's document selection is tested (`tests/feature/index_documents_test.go`). A second invocation while a run is pending is not.
+- [x] **Step 2: Write backfill command tests** — tests completed 2026-12-05, after the implementation; each new test was seen to fail with its behavior deliberately broken.
 
 Create completed documents with and without chunk rows. Assert the command starts one workflow only for documents missing an index; a second invocation while that run is pending must not start a duplicate.
 
@@ -209,11 +209,11 @@ git commit -m "feat: generate grounded answers with the LLM provider chain"
 - Prompt labels retrieved passages `[1]`, `[2]`, etc. Return only citations whose labels occur in the generated answer and map to passages actually returned by the owner-scoped query.
 - Bound the question at 1,000 runes and the complete prompt context at 12,000 runes. Never log the question, retrieved text, or prompt.
 
-- [ ] **Step 1: Write failing retrieval tests** — partial: owner scoping is tested. Ranking order among several passages and malformed vector lengths are not.
+- [x] **Step 1: Write failing retrieval tests** — tests completed 2026-12-05, after the implementation; each new test was seen to fail with its behavior deliberately broken. Parameter binding is not asserted by a test.
 
 Use test vectors with known cosine ordering. Assert the top passages are ranked correctly, the owner filter excludes another user's closer chunk, malformed vector lengths are rejected, and the query binds the user ID/vector rather than interpolating them.
 
-- [ ] **Step 2: Write failing answer-service tests** — partial: citation mapping, the context bound, and no-evidence are tested. The `TaskQuery` task and the untrusted-text system instruction are not asserted.
+- [x] **Step 2: Write failing answer-service tests** — tests completed 2026-12-05, after the implementation; each new test was seen to fail with its behavior deliberately broken.
 
 Assert query embedding uses `TaskQuery`, the generator receives the question plus only retrieved evidence and the untrusted-text instruction, known source markers map to title/document/chunk, unknown markers are not returned as citations, the context bound is enforced, and no-evidence skips generation.
 
@@ -246,7 +246,7 @@ git commit -m "feat: retrieve owner-scoped passages for RAG answers"
 - Authenticated `POST /questions` validates `question` (required, max 1,000 Unicode characters), calls `services.From(r).Questions.Answer` with `models.CurrentUser(r).ID`, and returns JSON `{answer, provider, sources}`. It does not accept a user ID or document scope from the request.
 - UI sends a one-shot question, shows loading/error/no-evidence states, renders the answer, and displays each source as a link to `/documents/{id}` with title and one-based chunk number.
 
-- [ ] **Step 1: Write feature tests for auth, validation, citations, and privacy** — partial: auth, validation, and page privacy are tested. No endpoint test returns cited JSON.
+- [x] **Step 1: Write feature tests for auth, validation, citations, and privacy** — tests completed 2026-12-05, after the implementation; each new test was seen to fail with its behavior deliberately broken.
 
 Use local HTTP test servers or configured fakes. Assert guests are redirected, valid questions return cited JSON, overlong questions fail validation, a second user's passage is neither sent to the generator nor returned, and page props contain no document content or vectors.
 
