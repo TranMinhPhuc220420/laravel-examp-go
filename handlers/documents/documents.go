@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"go.laravel.com/db"
+	"go.laravel.com/event"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -18,6 +19,7 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
+	"app/events"
 	"app/models"
 	"app/services"
 	"app/workflows"
@@ -93,6 +95,15 @@ func Store(r *web.Request) *web.Response {
 	}
 	err = db.Transaction(r, func(ctx context.Context) error {
 		if err := model.Create(ctx, &doc); err != nil {
+			return err
+		}
+		// Also held until commit, and registered before the run so that
+		// "uploaded" is broadcast ahead of the workflow's statuses.
+		if err := event.Dispatch(ctx, events.DocumentStatusChanged{
+			DocumentID: doc.ID,
+			UserID:     doc.UserID,
+			Status:     doc.Status,
+		}); err != nil {
 			return err
 		}
 		// Inside a transaction, the run is queued only after commit so the worker

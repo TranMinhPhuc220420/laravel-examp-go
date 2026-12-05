@@ -2,9 +2,11 @@ package feature_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"go.laravel.com/broadcasttest"
 	"go.laravel.com/db"
 	"go.laravel.com/factory"
 	"go.laravel.com/laraveltest"
@@ -54,6 +56,19 @@ func TestAnUploadIsSummarizedEndToEnd(t *testing.T) {
 		"provider": "mock",
 		"summary":  "Mock summary of 11 characters.",
 	})
+}
+
+func TestAnUploadBroadcastsEveryStatusInOrder(t *testing.T) {
+	client := tests.New(t)
+	broadcasts := broadcasttest.New(client)
+	user := client.Create(factories.User)
+
+	upload(client.ActingAs(&user), "notes.txt", []byte("hello world")).AssertRedirect("/dashboard")
+
+	want := []string{"uploaded", "extracting", "summarizing", "done"}
+	if got := statuses(broadcasts); !slices.Equal(got, want) {
+		t.Fatalf("expected statuses %v, got %v", want, got)
+	}
 }
 
 func TestGuestsCannotUpload(t *testing.T) {

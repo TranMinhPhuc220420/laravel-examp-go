@@ -1,11 +1,14 @@
 package feature_test
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
+	"go.laravel.com/broadcasttest"
 	"go.laravel.com/db"
 	"go.laravel.com/factory"
 	"go.laravel.com/laraveltest"
@@ -13,6 +16,7 @@ import (
 	"go.laravel.com/workflowtest"
 
 	"app/database/factories"
+	"app/events"
 	"app/models"
 	"app/tests"
 	"app/workflows"
@@ -23,6 +27,74 @@ func createDoc(client *laraveltest.Client, user models.User, content string) mod
 		d.UserID = user.ID
 		d.Content = content
 	}))
+}
+
+// statuses lists the "status" of each broadcast status event, oldest first.
+func statuses(b *broadcasttest.Fake) []string {
+	var got []string
+	for _, sent := range b.Named("DocumentStatusChanged") {
+		got = append(got, fmt.Sprint(sent.Payload()["status"]))
+	}
+	return got
+}
+
+func TestProcessingBroadcastsEachStatusChange(t *testing.T) {
+	client := tests.New(t)
+	broadcasts := broadcasttest.New(client)
+	user := client.Create(factories.User)
+	doc := createDoc(client, user, "hello world")
+
+	workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID}).AssertCompleted()
+
+	want := []string{"extracting", "summarizing", "done"}
+	if got := statuses(broadcasts); !slices.Equal(got, want) {
+		t.Fatalf("expected statuses %v, got %v", want, got)
+	}
+	for _, sent := range broadcasts.Named("DocumentStatusChanged") {
+		if sent.Channels[0] != events.DocumentsChannel(user.ID) {
+			t.Fatalf("expected the owner's channel, got %v", sent.Channels[0])
+		}
+	}
+}
+
+func TestExhaustedRetriesBroadcastFailed(t *testing.T) {
+	client := tests.New(t)
+	broadcasts := broadcasttest.New(client)
+	user := client.Create(factories.User)
+	doc := createDoc(client, user, "secret text [mock:fail]")
+
+	run := workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID})
+	client.Travel(6 * time.Second)
+	run.Advance()
+	client.Travel(31 * time.Second)
+	run.Advance().AssertFailed()
+
+	sent := broadcasts.Named("DocumentStatusChanged")
+	if len(sent) == 0 {
+		t.Fatal("expected status broadcasts")
+	}
+	last := sent[len(sent)-1].Payload()
+	if last["status"] != models.StatusFailed {
+		t.Fatalf("expected the last status to be failed, got %v", last["status"])
+	}
+	if _, ok := last["error"]; ok {
+		t.Fatalf("expected no error in the payload, got %v", last)
+	}
+}
+
+func TestADeletedDocumentBroadcastsNothing(t *testing.T) {
+	client := tests.New(t)
+	broadcasts := broadcasttest.New(client)
+	user := client.Create(factories.User)
+	doc := createDoc(client, user, "hello")
+
+	if _, err := model.Query[models.Document]().WhereEq("id", doc.ID).Delete(client.Context()); err != nil {
+		t.Fatalf("unexpected delete error: %v", err)
+	}
+
+	workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID}).AssertFailed()
+
+	broadcasts.AssertNothingBroadcasted()
 }
 
 func TestProcessingADocumentSavesItsSummary(t *testing.T) {

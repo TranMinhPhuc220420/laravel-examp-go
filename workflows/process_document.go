@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/event"
 	"go.laravel.com/model"
 	"go.laravel.com/workflow"
 
+	"app/events"
 	"app/models"
 	"app/services"
 	"app/services/llm"
@@ -105,7 +107,7 @@ func (p ProcessDocument) Failed(ctx context.Context, err error) error {
 		msg = string(runes[:500])
 	}
 
-	return updateDocument(ctx, p.DocumentID, db.Values{
+	return saveStatus(ctx, p.DocumentID, db.Values{
 		"status": models.StatusFailed,
 		"error":  msg,
 	})
@@ -120,7 +122,7 @@ func (p ProcessDocument) extract(ctx context.Context) (extracted, error) {
 		return extracted{}, err
 	}
 
-	if err := updateDocument(ctx, p.DocumentID, db.Values{"status": models.StatusExtracting}); err != nil {
+	if err := saveStatus(ctx, p.DocumentID, db.Values{"status": models.StatusExtracting}); err != nil {
 		return extracted{}, err
 	}
 
@@ -133,7 +135,7 @@ func (p ProcessDocument) extract(ctx context.Context) (extracted, error) {
 }
 
 func (p ProcessDocument) markSummarizing(ctx context.Context) error {
-	return updateDocument(ctx, p.DocumentID, db.Values{"status": models.StatusSummarizing})
+	return saveStatus(ctx, p.DocumentID, db.Values{"status": models.StatusSummarizing})
 }
 
 func (p ProcessDocument) summarize(text string) func(context.Context) (llm.Summary, error) {
@@ -152,11 +154,32 @@ func (p ProcessDocument) finish(summary llm.Summary) func(context.Context) error
 			values["summary"] = summary.Text
 			values["provider"] = summary.Provider
 		}
-		return updateDocument(ctx, p.DocumentID, values)
+		return saveStatus(ctx, p.DocumentID, values)
 	}
 }
 
-func updateDocument(ctx context.Context, id int64, values db.Values) error {
-	_, err := model.Query[models.Document]().WhereEq("id", id).Update(ctx, values)
-	return err
+// saveStatus writes a status change and then tells the owner's pages about it.
+// A step can run more than once, which only repeats the event: pages reload
+// from the database when they receive it.
+func saveStatus(ctx context.Context, id int64, values db.Values) error {
+	updated, err := model.Query[models.Document]().WhereEq("id", id).Update(ctx, values)
+	if err != nil || updated == 0 {
+		return err // no row means the document was deleted: nothing to announce
+	}
+
+	// Read the row back so the event carries the saved status and the owner.
+	doc, err := model.Find[models.Document](ctx, id)
+	if db.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	// ctx carries the app, which is how event.Dispatch finds the broadcaster.
+	return event.Dispatch(ctx, events.DocumentStatusChanged{
+		DocumentID: doc.ID,
+		UserID:     doc.UserID,
+		Status:     doc.Status,
+	})
 }
