@@ -50,3 +50,10 @@
 ### Task 3: Large-file trial
 
 - [ ] On an isolated database with the live provider, upload a made-up file of about 300,000 characters through a queue worker; record how far indexing gets and any provider errors in this plan. Tear down. Commit `docs: record the large document trial`.
+
+## Trial results (2026-12-05): large documents do NOT work yet with the free Gemini key
+
+- A made-up 300,276-character file, live provider, queue worker: `index chunks 1` (100 chunks) got `gemini embeddings: HTTP 429` on attempts 1-4. No chunk was saved and the document was still `extracting` after 8 minutes. The trial was stopped before attempt 5.
+- A one-chunk file uploaded right after reached Done, so the key still had quota. Likely cause (not verified): a 100-chunk request exceeds the free per-minute limit on its own, so no retry can succeed.
+- Open: smaller batches with pacing; the exact free-tier limits are unknown.
+- Review findings are also open: a summary failure deletes a complete index; a failed delete in `Failed` leaves the document stuck.
