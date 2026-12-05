@@ -297,3 +297,8 @@ expect(shouldSubmit({ key: 'a', shiftKey: false, isComposing: false })).toBe(fal
 - [ ] **Step 2 (optional, needs `LLM_GEMINI_API_KEY`):** live check with a sample document: a follow-up using "it" is answered from the right passage; an off-topic question gets the no-evidence reply at the new 0.45 threshold. Record measured distances if they change the picture. Use sample documents only.
 - [ ] **Step 3:** Tear down the isolated database and processes; run the full completion checks from Global Constraints.
 - [ ] **Step 4: Commit** `docs: record the milestone 8 checks`.
+
+## Results (2026-12-05)
+
+- Browser check on an isolated database, mock driver: `/ask` lands on `/chats`; Shift+Enter adds a line and a composing Enter sends nothing; the pending bubble shows (the POST was delayed in the browser, since the mock generator has no delay); messages survive a reload; no leftover inline styles; reduced motion adds none; a second user gets 404 and an empty sidebar; delete asks first; no horizontal overflow at 390px. One console 403: the board's private channel with `BROADCAST_CONNECTION=log`.
+- Live check with Gemini and one made-up Vietnamese sample document: a direct question and two follow-ups using "nó" were answered with a citation; two off-topic questions got the no-evidence reply at 0.45. Distances were not measured, so the margin on either side is unknown.
