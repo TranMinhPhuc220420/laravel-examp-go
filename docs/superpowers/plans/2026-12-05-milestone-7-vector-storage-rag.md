@@ -273,6 +273,6 @@ git add handlers/questions routes/web.go resources/js tests/feature/questions_te
 git commit -m "feat: answer questions with cited document retrieval"
 ```
 
-- [ ] **Step 7: Manual live check** — pending: not run yet.
+- [ ] **Step 7: Manual live check** — run 2026-12-05 with Gemini and one fictional sample; partial. The upload reached `done`, and the answerable question was cited correctly. The unrelated question returned no sources, but the generator was still called: `RAG_MAX_COSINE_DISTANCE=0.65` lets unrelated passages through. Measured distances to the sample chunk: 0.317–0.377 for three related questions, 0.475–0.549 for three unrelated ones. The threshold is unchanged; revisit it with a larger sample, including non-English text.
 
 With pgvector installed and the author's existing Gemini/LLM keys configured, upload one short sample document, wait for `done`, and ask a question answered by that sample. Confirm the answer cites the document and chunk, then ask an unrelated question and confirm the no-evidence response. Do not print or log keys or document contents; report the provider and pass/fail only.
