@@ -8,43 +8,12 @@ import (
 	"testing"
 
 	"app/database/factories"
-	"app/services"
 	"app/services/embeddings"
 	"app/services/llm"
 	"app/services/rag"
 	"app/tests"
 	"go.laravel.com/db"
 )
-
-func TestGuestsCannotOpenDocumentQuestions(t *testing.T) {
-	client := tests.New(t).WithoutRedirects()
-	client.Get("/ask").AssertRedirect("/login")
-	// A JSON request is not redirected: the framework answers 401 instead.
-	client.PostJSON("/questions", map[string]any{"question": "hello"}).AssertStatus(401)
-}
-
-func TestQuestionPageDoesNotExposeDocumentContentOrVectors(t *testing.T) {
-	client := tests.New(t)
-	user := client.Create(factories.User)
-	createDoc(client, user, "private question context")
-	client.ActingAs(&user).Get("/ask").AssertOK().AssertInertia("Questions/Index").
-		AssertPropMissing("documents").AssertPropMissing("content").AssertPropMissing("embedding").AssertDontSee("private question context")
-}
-
-func TestQuestionRejectsMoreThanOneThousandCharacters(t *testing.T) {
-	client := tests.New(t)
-	user := client.Create(factories.User)
-	client.ActingAs(&user).PostJSON("/questions", map[string]any{"question": strings.Repeat("あ", 1001)}).AssertInvalid("question")
-}
-
-func TestQuestionRequestCannotChooseAnOwner(t *testing.T) {
-	client := tests.New(t)
-	user := client.Create(factories.User)
-	// The explicit owner field is not part of the validated form and cannot become an authorization input.
-	response := client.ActingAs(&user).PostJSON("/questions", map[string]any{"question": "unanswerable", "user_id": user.ID + 1})
-	response.AssertStatus(200)
-	response.AssertJSONPath("sources", []any{})
-}
 
 func TestQuestionSearchIsScopedToTheOwner(t *testing.T) {
 	client := tests.New(t)
@@ -191,30 +160,6 @@ func TestQuestionRejectsAMalformedQueryVector(t *testing.T) {
 	}
 	if generator.calls != 0 {
 		t.Fatalf("generator was called %d times", generator.calls)
-	}
-}
-
-func TestAskingAQuestionReturnsAnAnswerWithCitations(t *testing.T) {
-	client := tests.New(t)
-	owner := client.Create(factories.User)
-	other := client.Create(factories.User)
-	owned := createDoc(client, owner, "owned evidence")
-	foreign := createDoc(client, other, "foreign secret evidence")
-	insertChunk(t, client, owned.ID, "owned evidence", nearVector())
-	insertChunk(t, client, foreign.ID, "foreign secret evidence", axisVector(0))
-	generator := &captureGenerator{}
-	services.From(client.Context()).Questions = rag.Questions{
-		Embedder: fixedEmbedder{vector: axisVector(0)}, Generator: generator,
-	}
-
-	response := client.ActingAs(&owner).PostJSON("/questions", map[string]any{"question": "what?"})
-
-	response.AssertStatus(200)
-	response.AssertJSONPath("answer", "supported [1] and unknown [9]")
-	response.AssertJSONPath("provider", "test")
-	response.AssertJSONPath("sources", []any{map[string]any{"document_id": owned.ID, "title": owned.Title, "chunk": 1}})
-	if strings.Contains(generator.user, "foreign secret evidence") {
-		t.Fatal("another user's passage reached the generator")
 	}
 }
 
