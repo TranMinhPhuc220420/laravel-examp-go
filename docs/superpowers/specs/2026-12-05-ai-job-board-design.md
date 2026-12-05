@@ -42,18 +42,18 @@ status: uploaded | extracting | summarizing | done | failed
 4. Step "finish": mark done.
 Each status change is saved first, then broadcast on a private per-user channel. When retries are exhausted the document is marked failed.
 
-## LLM (proposed, not yet confirmed)
-- Mock first (delay and forced failures), then Gemini as primary and Groq as fallback on HTTP 429.
+## LLM (confirmed 2026-12-05)
+- `LLM_DRIVER=mock` (delay and forced failures) or `live`.
+- Providers, in default order: Google Gemini (primary), Groq, OpenRouter, Hugging Face Inference Providers, Cloudflare Workers AI. `LLM_PROVIDERS` changes the order or the set.
+- Any provider failure (429, other HTTP error, timeout, empty reply) moves on to the next provider.
 - One OpenAI-compatible adapter (openai-go v3), configured per provider:
-  LLM_PRIMARY_BASE_URL, LLM_PRIMARY_API_KEY, LLM_PRIMARY_MODEL,
-  LLM_FALLBACK_BASE_URL, LLM_FALLBACK_API_KEY, LLM_FALLBACK_MODEL
-- OpenRouter and Cloudflare Workers AI can be added by configuration. Hugging Face is deferred.
+  LLM_<PROVIDER>_API_KEY, LLM_<PROVIDER>_MODEL, optional LLM_<PROVIDER>_BASE_URL, and LLM_CLOUDFLARE_ACCOUNT_ID.
 
-## Limits (proposed)
+## Limits (confirmed 2026-12-05)
 - .txt and .md only, UTF-8
 - MAX_INPUT_CHARS=6000, to stay within free token-per-minute limits (Japanese text uses more tokens per character)
 - At most 2 chunks in flight
-- Per-user upload rate limit
+- No upload rate limit
 
 ## Milestones (each one runs on its own)
 1. Auth, upload, list
