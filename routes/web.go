@@ -28,6 +28,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Post("/logout", sessions.Destroy)
 		route.Get("/dashboard", documents.Index).Name("dashboard")
+		route.Get("/documents/{document}", documents.Show).Name("documents.show")
 		route.Post("/documents", documents.Store).
 			Middleware(middleware.ThrottlePerMinute(10).WithBucket("uploads"))
 	})

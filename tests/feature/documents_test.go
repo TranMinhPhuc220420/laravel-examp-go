@@ -1,17 +1,21 @@
 package feature_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	"go.laravel.com/db"
 	"go.laravel.com/factory"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 	"go.laravel.com/webtest"
+	"go.laravel.com/workflowtest"
 
 	"app/database/factories"
 	"app/models"
 	"app/tests"
+	"app/workflows"
 )
 
 func upload(client *laraveltest.Client, name string, content []byte) *webtest.Response {
@@ -21,11 +25,34 @@ func upload(client *laraveltest.Client, name string, content []byte) *webtest.Re
 func TestAUserCanUploadADocument(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
+	started := workflowtest.New(client)
 
 	upload(client.ActingAs(&user), "notes.md", []byte("# Hello")).AssertRedirect("/dashboard")
 
 	client.AssertDatabaseHas("documents", db.Values{
 		"user_id": user.ID, "title": "notes", "content": "# Hello", "status": "uploaded",
+	})
+
+	doc, err := model.Query[models.Document]().First(client.Context())
+	if err != nil {
+		t.Fatalf("unexpected error finding uploaded document: %v", err)
+	}
+	started.AssertStarted(func(w workflows.ProcessDocument) bool {
+		return w.DocumentID == doc.ID
+	})
+}
+
+func TestAnUploadIsSummarizedEndToEnd(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	upload(client.ActingAs(&user), "notes.txt", []byte("hello world")).AssertRedirect("/dashboard")
+
+	client.AssertDatabaseHas("documents", db.Values{
+		"user_id":  user.ID,
+		"status":   models.StatusDone,
+		"provider": "mock",
+		"summary":  "Mock summary of 11 characters.",
 	})
 }
 
@@ -54,9 +81,11 @@ func TestBadUploadsAreRejected(t *testing.T) {
 		t.Run(label, func(t *testing.T) {
 			client := tests.New(t)
 			user := client.Create(factories.User)
+			started := workflowtest.New(client)
 
 			upload(client.ActingAs(&user), c.name, c.content).AssertInvalid("file")
 			client.AssertDatabaseCount("documents", 0)
+			started.AssertNothingStarted()
 		})
 	}
 }
@@ -109,4 +138,42 @@ func TestUploadsAreRateLimited(t *testing.T) {
 	}
 
 	upload(acting, "a.txt", []byte("hi")).AssertTooManyRequests()
+}
+
+func TestAUserCanSeeTheirDocument(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	summary := "short summary"
+	provider := "mock"
+	doc := client.Create(factories.Document.State(func(_ *factory.Faker, d *models.Document) {
+		d.UserID = user.ID
+		d.Status = models.StatusDone
+		d.Summary = &summary
+		d.Provider = &provider
+		d.Content = "private body"
+	}))
+
+	client.ActingAs(&user).Get(fmt.Sprintf("/documents/%d", doc.ID)).
+		AssertOK().
+		AssertInertia("Documents/Show").
+		AssertProp("document.summary", "short summary").
+		AssertPropMissing("document.content").
+		AssertDontSee("private body")
+}
+
+func TestOtherUsersDocumentsAreNotFound(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	other := client.Create(factories.User)
+	doc := createDoc(client, owner, "secret")
+
+	acting := client.ActingAs(&other)
+	acting.Get(fmt.Sprintf("/documents/%d", doc.ID)).AssertNotFound()
+	acting.Get("/documents/abc").AssertNotFound()
+}
+
+func TestGuestsCannotSeeDocuments(t *testing.T) {
+	client := tests.New(t)
+
+	client.WithoutRedirects().Get("/documents/1").AssertRedirect("/login")
 }

@@ -2,20 +2,25 @@ package documents
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+	"go.laravel.com/workflow"
 
 	"app/models"
 	"app/services"
+	"app/workflows"
 )
 
 type StoreDocument struct {
@@ -86,11 +91,41 @@ func Store(r *web.Request) *web.Response {
 		Content: content,
 		Status:  models.StatusUploaded,
 	}
-	if err := model.Create(r, &doc); err != nil {
+	err = db.Transaction(r, func(ctx context.Context) error {
+		if err := model.Create(ctx, &doc); err != nil {
+			return err
+		}
+		// Inside a transaction, the run is queued only after commit so the worker
+		// never looks for an uncommitted row and a rolled-back insert starts nothing.
+		_, err := workflow.PurgeWhenFinished().Start(ctx, workflows.ProcessDocument{DocumentID: doc.ID})
+		return err
+	})
+	if err != nil {
 		return web.Fail(err)
 	}
 
 	return web.RedirectRoute("dashboard")
+}
+
+func Show(r *web.Request) *web.Response {
+	id, err := r.PathInt("document")
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	user := models.CurrentUser(r)
+	doc, err := model.Query[models.Document]().
+		WhereEq("id", id).
+		WhereEq("user_id", user.ID).
+		First(r)
+	if db.IsNotFound(err) {
+		return web.Abort(http.StatusNotFound)
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Documents/Show", inertia.Props{"document": doc})
 }
 
 func titleFromFilename(name string) string {
