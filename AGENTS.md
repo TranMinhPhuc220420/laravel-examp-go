@@ -78,7 +78,7 @@ Workflows have no `make:` generator; write them and register them by hand.
 
 ### LLM rules
 
-- Application code depends on the `Summarizer` interface, never on a provider SDK.
+- Application code depends on the `Summarizer` interface, never on a provider SDK. Set `LLM_DRIVER=live` to use Gemini, then fall back to Groq, OpenRouter, Hugging Face, and Cloudflare Workers AI; `LLM_PROVIDERS` configures the provider order.
 - Providers are configured through `.env`; never hardcode keys or model IDs.
 - API keys stay server side. Never expose them through Inertia props or `VITE_` variables.
 - Never log document content or API keys.

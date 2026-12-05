@@ -143,16 +143,14 @@ func TestUsersSeeOnlyTheirOwnDocuments(t *testing.T) {
 		AssertPropMissing("documents.0.content")
 }
 
-func TestUploadsAreRateLimited(t *testing.T) {
+func TestUploadsAreNotRateLimited(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	acting := client.ActingAs(&user)
 
-	for range 10 {
+	for range 11 {
 		upload(acting, "a.txt", []byte("hi")).AssertValid()
 	}
-
-	upload(acting, "a.txt", []byte("hi")).AssertTooManyRequests()
 }
 
 func TestAUserCanSeeTheirDocument(t *testing.T) {

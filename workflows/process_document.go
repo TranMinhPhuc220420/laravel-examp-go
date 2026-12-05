@@ -49,7 +49,7 @@ func (p ProcessDocument) Handle(run *workflow.Run) error {
 	llmOptions := []workflow.StepOption{
 		workflow.Tries(3),
 		workflow.Backoff(5*time.Second, 30*time.Second),
-		workflow.Timeout(60 * time.Second),
+		workflow.Timeout(90 * time.Second), // One try walks the whole provider list.
 	}
 
 	summaries := make([]llm.Summary, len(ext.Chunks))
