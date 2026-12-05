@@ -44,8 +44,8 @@ func TestIndexDocumentsDoesNotStartASecondRunWhileOneIsPending(t *testing.T) {
 		doc.UserID, doc.Status = user.ID, models.StatusDone
 	}))
 
-	client.Command("documents:index").AssertSuccessful()
-	client.Command("documents:index").AssertSuccessful()
+	client.Command("documents:index").AssertSuccessful().AssertErrorOutputContains("Started indexing for 1 document(s).")
+	client.Command("documents:index").AssertSuccessful().AssertErrorOutputContains("Started indexing for 0 document(s).")
 
 	client.AssertDatabaseCount("jobs", 1)
 }

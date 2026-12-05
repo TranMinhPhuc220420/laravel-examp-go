@@ -35,11 +35,15 @@ func (cmd *IndexDocuments) Run(ctx context.Context, c *console.Console) error {
 		}
 		for _, document := range documents {
 			lastID = document.ID
-			_, err := workflow.PurgeWhenFinished().StartOnce(ctx, fmt.Sprintf("documents.rag.index.%d", document.ID), workflows.ProcessDocument{DocumentID: document.ID})
+			result, err := workflow.PurgeWhenFinished().StartOnce(ctx, fmt.Sprintf("documents.rag.index.%d", document.ID), workflows.ProcessDocument{DocumentID: document.ID})
 			if err != nil {
 				return err
 			}
-			started++
+			// StartOnce returns the unfinished run that already holds the key
+			// instead of starting another one; do not count that as started.
+			if result.Outcome == workflow.StartedNew {
+				started++
+			}
 		}
 		if len(documents) < pageSize {
 			break
