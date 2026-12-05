@@ -32,9 +32,11 @@ func New(env *config.Env, app *laravel.App) Services {
 		delay := env.Value("LLM_MOCK_DELAY", 2*time.Second, time.ParseDuration)
 		mock := llm.NewMock(delay)
 		embedder := embeddings.NewMock()
-		maxDistance := env.Value("RAG_MAX_COSINE_DISTANCE", 0.65, func(value string) (float64, error) {
+		maxDistance := env.Value("RAG_MAX_COSINE_DISTANCE", 0.45, func(value string) (float64, error) {
 			return strconv.ParseFloat(value, 64)
 		})
+		// No Rewriter here: the mock generator returns a fixed sentence that would
+		// replace every follow-up question.
 		return Services{
 			MaxInputChars:  env.Int("MAX_INPUT_CHARS", 6000),
 			ChunkChars:     env.Int("LLM_CHUNK_CHARS", 2000),
@@ -68,10 +70,10 @@ func New(env *config.Env, app *laravel.App) Services {
 	embedder := embeddings.NewGemini(env.String("LLM_GEMINI_API_KEY", ""), embeddingModel, embeddingTimeout, env.String("RAG_EMBEDDING_BASE_URL", ""))
 
 	chain := llm.NewChain(order, settings, timeout)
-	maxDistance := env.Value("RAG_MAX_COSINE_DISTANCE", 0.65, func(value string) (float64, error) {
+	maxDistance := env.Value("RAG_MAX_COSINE_DISTANCE", 0.45, func(value string) (float64, error) {
 		return strconv.ParseFloat(value, 64)
 	})
-	questions := rag.Questions{Embedder: embedder, Generator: chain, MaxDistance: maxDistance}
+	questions := rag.Questions{Embedder: embedder, Generator: chain, Rewriter: chain, MaxDistance: maxDistance}
 	return Services{
 		MaxInputChars:  env.Int("MAX_INPUT_CHARS", 6000),
 		ChunkChars:     env.Int("LLM_CHUNK_CHARS", 2000),

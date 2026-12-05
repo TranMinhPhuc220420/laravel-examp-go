@@ -142,7 +142,7 @@ func TestQuestionPassagesAreRankedByDistance(t *testing.T) {
 	generator := &captureGenerator{}
 
 	if _, err := (rag.Questions{
-		Embedder: fixedEmbedder{vector: axisVector(0)}, Generator: generator,
+		Embedder: fixedEmbedder{vector: axisVector(0)}, Generator: generator, MaxDistance: 0.65,
 	}).Answer(client.Context(), user.ID, "question"); err != nil {
 		t.Fatal(err)
 	}
@@ -233,4 +233,19 @@ func farVector() []float32 {
 	vector := make([]float32, embeddings.Dimensions)
 	vector[0], vector[1] = 0.5, 0.866
 	return vector
+}
+
+func TestDefaultDistanceRejectsOffTopicPassages(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	// Cosine distance 0.5, in the range measured for off-topic questions.
+	insertChunk(t, client, createDoc(client, user, "off topic").ID, "off topic", farVector())
+	generator := &captureGenerator{}
+
+	if _, err := (rag.Questions{Embedder: fixedEmbedder{vector: axisVector(0)}, Generator: generator}).Answer(client.Context(), user.ID, "question"); err != nil {
+		t.Fatal(err)
+	}
+	if generator.calls != 0 {
+		t.Fatalf("an off-topic passage reached the generator: %q", generator.user)
+	}
 }
