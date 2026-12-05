@@ -192,3 +192,52 @@ func TestGuestsCannotSeeDocuments(t *testing.T) {
 
 	client.WithoutRedirects().Get("/documents/1").AssertRedirect("/login")
 }
+
+func liveListeners(userID int64) []any {
+	return []any{map[string]any{
+		"channel": map[string]any{"name": fmt.Sprintf("users.%d.documents", userID), "type": "private"},
+		"events":  []any{"DocumentStatusChanged"},
+	}}
+}
+
+func TestTheBoardReloadsDocumentsOnStatusEvents(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	createDoc(client, user, "hello")
+
+	client.ActingAs(&user).Get("/dashboard").
+		ReloadOnly("documents").
+		AssertJSONPath("liveProps", map[string]any{"documents": map[string]any{"listeners": liveListeners(user.ID)}})
+}
+
+func TestTheDocumentPageReloadsOnStatusEvents(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	doc := createDoc(client, user, "hello")
+
+	client.ActingAs(&user).Get(fmt.Sprintf("/documents/%d", doc.ID)).
+		ReloadOnly("document").
+		AssertJSONPath("liveProps", map[string]any{"document": map[string]any{"listeners": liveListeners(user.ID)}})
+}
+
+func TestABoardReloadShowsTheSavedStatus(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	doc := client.Create(factories.Document.State(func(_ *factory.Faker, d *models.Document) {
+		d.UserID = user.ID
+		d.Status = models.StatusSummarizing
+	}))
+
+	page := client.ActingAs(&user).Get("/dashboard")
+	page.AssertProp("documents.0.status", "summarizing")
+
+	_, err := model.Query[models.Document]().WhereEq("id", doc.ID).
+		Update(client.Context(), db.Values{"status": models.StatusDone, "summary": "s"})
+	if err != nil {
+		t.Fatalf("unexpected update error: %v", err)
+	}
+
+	page.ReloadOnly("documents").
+		AssertProp("documents.0.status", "done").
+		AssertPropMissing("documents.0.content")
+}

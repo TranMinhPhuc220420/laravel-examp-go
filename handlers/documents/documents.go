@@ -46,7 +46,11 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Board", inertia.Props{"documents": documents})
+	// A live prop is reloaded by the browser when the event reaches its channel.
+	// Only UserID matters here: it picks the channel to listen on.
+	return inertia.Render("Board", inertia.Props{
+		"documents": inertia.Live(documents, events.DocumentStatusChanged{UserID: user.ID}),
+	})
 }
 
 func Store(r *web.Request) *web.Response {
@@ -136,7 +140,9 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Documents/Show", inertia.Props{"document": doc})
+	return inertia.Render("Documents/Show", inertia.Props{
+		"document": inertia.Live(doc, events.DocumentStatusChanged{UserID: user.ID}),
+	})
 }
 
 func titleFromFilename(name string) string {
