@@ -8,7 +8,14 @@ import (
 )
 
 func Channels(channel *routing.Channels) {
-	channel.Private("example-channel", func(_ *web.Request, _ *models.User) (bool, error) {
-		return true, nil
-	})
+	channel.Private("users.{user}.documents", ownDocuments)
+}
+
+func ownDocuments(r *web.Request, user *models.User) (bool, error) {
+	id, err := r.PathInt("user")
+	if err != nil {
+		return false, err
+	}
+
+	return user.ID == id, nil
 }
