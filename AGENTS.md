@@ -34,6 +34,7 @@ Use a tool only when it answers something the open files do not.
 - `laravel make:migration|make:job|make:command <name>` — creates the file and adds it to that package's `All` list. These are the only generators.
 - Single test: `go test ./tests/feature -run TestTheWelcomePageRenders -v`
 - `npm run check` covers format, lint, and type-aware type checking; Markdown and `resources/views/` are not formatted.
+- `npm test` runs the frontend unit tests (Vitest through `vp test`).
 
 Tests need a running PostgreSQL server. `tests.New` uses `DATABASE_URL` from `.env` to create separate `<db>_test_N` databases, so that user needs permission to create databases. `.env` values not overridden in `tests/tests.go` also apply during tests.
 
@@ -94,4 +95,4 @@ Workflows have no `make:` generator; write them and register them by hand.
 
 - The author is learning Go: prefer plain, idiomatic code and briefly explain non-obvious Go concepts (`context`, goroutines, interfaces, error wrapping).
 - Code, comments, and commit messages are in English.
-- Before calling a change done, run `gofmt -l .`, `go vet ./...`, `go test ./...`, and `npm run check`.
+- Before calling a change done, run `gofmt -l .`, `go vet ./...`, `go test ./...`, `npm run check`, and `npm test`.
