@@ -31,17 +31,14 @@ type StoreDocument struct {
 
 func (f *StoreDocument) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.File, rule.Required, rule.Extensions("txt", "md"), rule.Max(1024)),
+		rule.Field(&f.File, rule.Required, rule.Extensions("txt", "md"), rule.Max(4096)),
 	)
 }
 
 func Index(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
 
-	documents, err := model.Query[models.Document]().
-		WhereEq("user_id", user.ID).
-		Latest("id").
-		Get(r)
+	documents, err := models.BoardDocuments(r, user.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -49,7 +46,8 @@ func Index(r *web.Request) *web.Response {
 	// A live prop is reloaded by the browser when the event reaches its channel.
 	// Only UserID matters here: it picks the channel to listen on.
 	return inertia.Render("Board", inertia.Props{
-		"documents": inertia.Live(documents, events.DocumentStatusChanged{UserID: user.ID}),
+		"documents":     inertia.Live(documents, events.DocumentStatusChanged{UserID: user.ID}),
+		"maxInputChars": services.From(r).MaxInputChars,
 	})
 }
 
@@ -141,7 +139,8 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Documents/Show", inertia.Props{
-		"document": inertia.Live(doc, events.DocumentStatusChanged{UserID: user.ID}),
+		"document":       inertia.Live(doc, events.DocumentStatusChanged{UserID: user.ID}),
+		"summaryPartial": workflows.SummaryIsPartial(doc.Content, services.From(r).ChunkChars),
 	})
 }
 

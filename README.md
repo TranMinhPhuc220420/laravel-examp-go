@@ -31,7 +31,7 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 
 ## AI Job Board
 
-Upload UTF-8 `.txt` or `.md` documents on the dashboard. The workflow summarizes each upload and indexes normalized text chunks for private semantic search. Open **Chat** to ask questions in saved conversations; follow-up questions are rewritten into standalone searches, and answers include links to the document and one-based chunk citations.
+Upload UTF-8 `.txt` or `.md` documents of up to 1,000,000 characters (`MAX_INPUT_CHARS`) on the dashboard. Long documents are indexed in full but only their beginning is summarized. The workflow summarizes each upload and indexes normalized text chunks for private semantic search. Open **Chat** to ask questions in saved conversations; follow-up questions are rewritten into standalone searches, and answers include links to the document and one-based chunk citations.
 
 ### RAG setup
 
