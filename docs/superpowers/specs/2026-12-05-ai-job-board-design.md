@@ -1,6 +1,6 @@
 # AI Job Board: design
 
-Status: DRAFT, awaiting approval
+Status: APPROVED 2026-12-05
 
 ## Intent
 A portfolio piece that is also a way to learn Go. It should show background processing, failure recovery, realtime UI, and swappable LLM providers.
