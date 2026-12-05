@@ -1,14 +1,30 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to coding agents working in this repository.
 
-@AGENTS.md
+## Skills
 
-## Skills location
+Load the relevant skill from `.agents/skills/<name>/SKILL.md` when working on these areas:
 
-The skills listed above live in `.agents/skills/<name>/SKILL.md`. Claude Code does not discover that directory, so open the file with the Read tool instead of the Skill tool.
+- `writing-laravel-go-apps` — version-matched framework docs, application structure, resource handlers, action functions, and Go style.
+- `database-and-models` — models, queries, relationships, forward-only migrations, schema builder, and factories.
+- `validation-and-input` — typed request bodies (`r.Validate`), query structs (`r.Query`), `validation.For` rules, and custom rules.
+- `auth-and-authorization` — session/request authentication, `models.CurrentUser`, `auth.Ability` policies, and permission checks.
+- `queues-and-workflows` — queued jobs, durable workflows, events, listeners, and scheduled tasks.
+- `testing-laravel-go-apps` — feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
+- `inertia-frontend` — Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
+- `upgrading-laravel-go` — upgrading `go.laravel.com` and applying changes from the bundled `docs/upgrade.md`.
 
 Framework docs for the installed version are in the directory printed by `.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh`; `documentation.md` there is the table of contents.
+
+## Tools
+
+Use a tool only when it answers something the open files do not.
+
+- Code lookup (where is X, what calls it, what a change breaks): codegraph first (`codegraph_explore`, `codegraph_callers`, `codegraph_impact`); Read/Grep only for what it does not cover. If it reports that no project is loaded, pass `projectPath` set to the repository root. The index is in `.codegraph/` (ignored by git); rebuild it with `codegraph index` if results look stale.
+- Laravel for Go (`go.laravel.com`): read the local framework docs above. They match the installed version; do not use Context7 or web search for this framework.
+- Other libraries: Context7, passing the version installed according to `go.mod` or `package-lock.json` (not the range in `package.json`). At most one lookup per question; skip it when the code in this repository already shows the usage.
+- Memory: claude-mem. Search it when resuming work or revisiting a past decision. Save only decisions and non-obvious lessons; never secrets, `.env` values, or document content.
 
 ## Development
 
