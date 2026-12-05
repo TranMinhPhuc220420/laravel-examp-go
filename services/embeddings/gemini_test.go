@@ -131,7 +131,7 @@ func TestMockEmbeddingsAreDeterministic(t *testing.T) {
 }
 
 func testGemini(baseURL, key string, timeout time.Duration) *Gemini {
-	return newGemini(key, "gemini-embedding-001", timeout, baseURL)
+	return NewGemini(key, "gemini-embedding-001", timeout, baseURL)
 }
 
 func jsonServer(t *testing.T, status int, body string) *httptest.Server {

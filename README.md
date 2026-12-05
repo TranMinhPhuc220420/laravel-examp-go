@@ -37,6 +37,7 @@ Upload UTF-8 `.txt` or `.md` documents on the dashboard. The workflow summarizes
 
 - Use PostgreSQL with the pgvector extension installed. The database role must be allowed to run `CREATE EXTENSION vector`, or an administrator must install the extension in the database first.
 - Set `LLM_DRIVER=live` and configure `LLM_GEMINI_API_KEY` for Gemini embeddings. The embedding model defaults to `gemini-embedding-001`, outputs 768 dimensions, and uses the same server-side key as the Gemini text provider. Configure a provider chain with `LLM_PROVIDERS` for answer generation.
+- `RAG_EMBEDDING_BASE_URL` is optional and defaults to Google's Gemini API.
 - `RAG_EMBEDDING_TIMEOUT` defaults to `15s`; `RAG_MAX_COSINE_DISTANCE` defaults to `0.65`.
 - Run database migrations, then run `laravel documents:index` to index completed documents created before this feature. New uploads are indexed by the document workflow.
 - Local development defaults to deterministic mock embeddings and answers and makes no provider requests.

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
@@ -13,6 +14,7 @@ import (
 
 	"app/database/factories"
 	"app/models"
+	"app/services/embeddings"
 	"app/tests"
 	"app/workflows"
 )
@@ -20,8 +22,10 @@ import (
 func TestALiveDocumentUsesTheFallbackProvider(t *testing.T) {
 	gemini := llmServer(t, http.StatusTooManyRequests, `{}`)
 	groq := llmServer(t, http.StatusOK, `{"id":"1","object":"chat.completion","created":0,"model":"m","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"Live summary."}}]}`)
+	embedding := llmServer(t, http.StatusOK, `{"embeddings":[{"values":[1`+strings.Repeat(",0", embeddings.Dimensions-1)+`]}]}`)
 	client := tests.New(t, laraveltest.Env(map[string]string{
-		"LLM_DRIVER": "live", "LLM_PROVIDERS": "gemini,groq",
+		"RAG_EMBEDDING_BASE_URL": embedding,
+		"LLM_DRIVER":             "live", "LLM_PROVIDERS": "gemini,groq",
 		"LLM_GEMINI_API_KEY": "test", "LLM_GEMINI_MODEL": "test", "LLM_GEMINI_BASE_URL": gemini,
 		"LLM_GROQ_API_KEY": "test", "LLM_GROQ_MODEL": "test", "LLM_GROQ_BASE_URL": groq,
 	}))

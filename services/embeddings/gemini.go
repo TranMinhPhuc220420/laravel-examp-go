@@ -23,11 +23,12 @@ type Gemini struct {
 	baseURL string
 }
 
-func NewGemini(apiKey, model string, timeout time.Duration) *Gemini {
-	return newGemini(apiKey, model, timeout, geminiBaseURL)
-}
-
-func newGemini(apiKey, model string, timeout time.Duration, baseURL string) *Gemini {
+// NewGemini builds a client for the native Gemini embeddings API. An empty
+// baseURL means Google's public endpoint.
+func NewGemini(apiKey, model string, timeout time.Duration, baseURL string) *Gemini {
+	if baseURL == "" {
+		baseURL = geminiBaseURL
+	}
 	if model == "" {
 		model = "gemini-embedding-001"
 	}

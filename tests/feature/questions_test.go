@@ -17,7 +17,8 @@ import (
 func TestGuestsCannotOpenDocumentQuestions(t *testing.T) {
 	client := tests.New(t).WithoutRedirects()
 	client.Get("/ask").AssertRedirect("/login")
-	client.PostJSON("/questions", map[string]any{"question": "hello"}).AssertRedirect("/login")
+	// A JSON request is not redirected: the framework answers 401 instead.
+	client.PostJSON("/questions", map[string]any{"question": "hello"}).AssertStatus(401)
 }
 
 func TestQuestionPageDoesNotExposeDocumentContentOrVectors(t *testing.T) {

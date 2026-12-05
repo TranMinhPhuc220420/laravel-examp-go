@@ -65,7 +65,7 @@ func New(env *config.Env, app *laravel.App) Services {
 	}
 	embeddingModel := env.String("RAG_EMBEDDING_MODEL", "gemini-embedding-001")
 	embeddingTimeout := env.Value("RAG_EMBEDDING_TIMEOUT", 15*time.Second, time.ParseDuration)
-	embedder := embeddings.NewGemini(env.String("LLM_GEMINI_API_KEY", ""), embeddingModel, embeddingTimeout)
+	embedder := embeddings.NewGemini(env.String("LLM_GEMINI_API_KEY", ""), embeddingModel, embeddingTimeout, env.String("RAG_EMBEDDING_BASE_URL", ""))
 
 	chain := llm.NewChain(order, settings, timeout)
 	maxDistance := env.Value("RAG_MAX_COSINE_DISTANCE", 0.65, func(value string) (float64, error) {

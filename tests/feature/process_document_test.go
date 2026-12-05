@@ -221,6 +221,7 @@ func TestAnAlreadySummarizedDocumentIsNotSummarizedAgain(t *testing.T) {
 	provider := "earlier"
 	doc := client.Create(factories.Document.State(func(_ *factory.Faker, d *models.Document) {
 		d.UserID = user.ID
+		d.Content = "hello world"
 		d.Status = models.StatusSummarizing
 		d.Summary = &summary
 		d.Provider = &provider
