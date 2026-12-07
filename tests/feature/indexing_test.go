@@ -41,7 +41,7 @@ func TestAPartialEmbeddingResultSavesNoChunks(t *testing.T) {
 	user := client.Create(factories.User)
 	doc := createDoc(client, user, twoChunks)
 
-	workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID}).AssertRetrying("index chunks")
+	workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID}).AssertRetrying("index chunks 1")
 
 	if got := chunkIndexes(t, client.Context(), doc.ID); len(got) != 0 {
 		t.Fatalf("expected no saved chunks, got indexes %v", got)

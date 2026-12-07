@@ -31,12 +31,13 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 
 ## AI Job Board
 
-Upload UTF-8 `.txt` or `.md` documents on the dashboard. The workflow summarizes each upload and indexes normalized text chunks for private semantic search. Open **Chat** to ask questions in saved conversations; follow-up questions are rewritten into standalone searches, and answers include links to the document and one-based chunk citations.
+Upload UTF-8 `.txt` or `.md` documents of up to 1,000,000 characters (`MAX_INPUT_CHARS`) on the dashboard. Long documents are indexed in full but only their beginning is summarized. The workflow summarizes each upload and indexes normalized text chunks for private semantic search. Open **Chat** to ask questions in saved conversations; follow-up questions are rewritten into standalone searches, and answers include links to the document and one-based chunk citations.
 
 ### RAG setup
 
 - Use PostgreSQL with the pgvector extension installed. The database role must be allowed to run `CREATE EXTENSION vector`, or an administrator must install the extension in the database first.
 - Set `LLM_DRIVER=live` and configure `LLM_GEMINI_API_KEY` for Gemini embeddings. The embedding model defaults to `gemini-embedding-001`, outputs 768 dimensions, and uses the same server-side key as the Gemini text provider. Configure a provider chain with `LLM_PROVIDERS` for answer generation.
+- Long documents are embedded `RAG_EMBEDDING_BATCH` chunks at a time (default `20`) with `RAG_EMBEDDING_BATCH_PAUSE` (default `60s`) between batches, so 1,000,000 characters take 25 minutes or more. The pause needs `QUEUE_CONNECTION=database`; on `sync` a long document stops at the first pause.
 - `RAG_EMBEDDING_BASE_URL` is optional and defaults to Google's Gemini API.
 - `RAG_EMBEDDING_TIMEOUT` defaults to `15s`; `RAG_MAX_COSINE_DISTANCE` defaults to `0.45`; raise it if relevant questions find nothing.
 - Run database migrations, then run `laravel documents:index` to index completed documents created before this feature. New uploads are indexed by the document workflow.

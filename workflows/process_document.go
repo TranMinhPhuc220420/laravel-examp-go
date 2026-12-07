@@ -25,9 +25,35 @@ type ProcessDocument struct {
 	DocumentID int64 `json:"document_id"`
 }
 
+const (
+	// Limits for RAG_EMBEDDING_BATCH: chunks per embedding request and step.
+	defaultBatchSize = 20
+	maxBatchSize     = 100
+	// Only the beginning of a long document is summarized.
+	summaryChunks = 10
+)
+
 type extracted struct {
-	Chunks     []string `json:"chunks"`
+	Chunks     []string `json:"chunks"` // the chunks to summarize
+	Total      int      `json:"total"`  // chunks in the whole document
 	HasSummary bool     `json:"has_summary"`
+	// Saved here so that Handle, which replays, always sees the same values.
+	BatchSize int `json:"batch_size"`
+	// Milliseconds: a time.Duration has no default JSON encoding.
+	PauseMillis int64 `json:"pause_ms"`
+}
+
+// batchSize also covers results saved before the size was recorded.
+func batchSize(saved int) int {
+	if saved < 1 {
+		return defaultBatchSize
+	}
+	return min(saved, maxBatchSize)
+}
+
+// SummaryIsPartial reports whether a document is too long to be summarized whole.
+func SummaryIsPartial(content string, chunkChars int) bool {
+	return len(splitIntoChunks(normalizeText(content), chunkChars)) > summaryChunks
 }
 
 func (ProcessDocument) WorkflowName() string {
@@ -42,8 +68,25 @@ func (p ProcessDocument) Handle(run *workflow.Run) error {
 		return err
 	}
 
-	if err := run.Do("index chunks", p.indexChunks, workflow.Tries(3), workflow.Backoff(5*time.Second, 30*time.Second), workflow.Timeout(90*time.Second)); err != nil {
-		return err
+	// Each batch is its own step, so a retry never embeds finished batches again.
+	// There is always a first batch, which also covers runs saved without a total.
+	size := batchSize(ext.BatchSize)
+	batches := max(1, (ext.Total+size-1)/size)
+	for batch := range batches {
+		// A sleep suspends the run without holding a worker.
+		if batch > 0 && ext.PauseMillis > 0 {
+			if err := run.Sleep(time.Duration(ext.PauseMillis) * time.Millisecond); err != nil {
+				return err
+			}
+		}
+		// The waits are long enough to outlast a per-minute rate limit.
+		if err := run.Do(fmt.Sprintf("index chunks %d", batch+1), p.indexBatch(batch, size),
+			workflow.Tries(5),
+			workflow.Backoff(time.Minute, 2*time.Minute, 5*time.Minute),
+			workflow.Timeout(90*time.Second),
+		); err != nil {
+			return err
+		}
 	}
 
 	if ext.HasSummary {
@@ -108,40 +151,53 @@ func (p ProcessDocument) Handle(run *workflow.Run) error {
 	return run.Do("finish", p.finish(finalSummary))
 }
 
-func (p ProcessDocument) indexChunks(ctx context.Context) error {
-	doc, err := model.Find[models.Document](ctx, p.DocumentID)
-	if db.IsNotFound(err) {
-		return workflow.Fatal(err)
-	}
-	if err != nil {
-		return err
-	}
-	chunks := splitIntoChunks(normalizeText(doc.Content), services.From(ctx).ChunkChars)
-	if len(chunks) == 0 {
-		return db.Transaction(ctx, func(ctx context.Context) error {
-			_, err := db.Exec(ctx, "DELETE FROM document_chunks WHERE document_id = ?", p.DocumentID)
-			return err
-		})
-	}
-	service := services.From(ctx)
-	vectors, err := service.Embedder.Embed(ctx, chunks, embeddings.TaskDocument)
-	if err != nil {
-		return err
-	}
-	if err := validateEmbeddingBatch(vectors, len(chunks)); err != nil {
-		return err
-	}
-	return db.Transaction(ctx, func(ctx context.Context) error {
-		if _, err := db.Exec(ctx, "DELETE FROM document_chunks WHERE document_id = ?", p.DocumentID); err != nil {
+// indexBatch embeds one slice of the document's chunks and saves those rows.
+// It is safe to run twice: rows are keyed by document and chunk position.
+func (p ProcessDocument) indexBatch(batch, size int) func(context.Context) error {
+	return func(ctx context.Context) error {
+		doc, err := model.Find[models.Document](ctx, p.DocumentID)
+		if db.IsNotFound(err) {
+			return workflow.Fatal(err)
+		}
+		if err != nil {
 			return err
 		}
-		for i, content := range chunks {
-			if _, err := db.Exec(ctx, "INSERT INTO document_chunks (document_id, chunk_index, content, embedding, embedding_model, created_at, updated_at) VALUES (?, ?, ?, ?::vector(768), ?, now(), now())", p.DocumentID, i, content, vectorLiteral(vectors[i]), service.EmbeddingModel); err != nil {
+		service := services.From(ctx)
+		chunks := splitIntoChunks(normalizeText(doc.Content), service.ChunkChars)
+		start := min(batch*size, len(chunks))
+		end := min(start+size, len(chunks))
+
+		var vectors [][]float32
+		if start < end {
+			vectors, err = service.Embedder.Embed(ctx, chunks[start:end], embeddings.TaskDocument)
+			if err != nil {
+				return err
+			}
+			if err := validateEmbeddingBatch(vectors, end-start); err != nil {
 				return err
 			}
 		}
-		return nil
-	})
+
+		return db.Transaction(ctx, func(ctx context.Context) error {
+			for i, vector := range vectors {
+				if _, err := db.Exec(ctx, `
+					INSERT INTO document_chunks (document_id, chunk_index, content, embedding, embedding_model, created_at, updated_at)
+					VALUES (?, ?, ?, ?::vector(768), ?, now(), now())
+					ON CONFLICT (document_id, chunk_index) DO UPDATE
+					SET content = excluded.content, embedding = excluded.embedding,
+					    embedding_model = excluded.embedding_model, updated_at = excluded.updated_at`,
+					p.DocumentID, start+i, chunks[start+i], vectorLiteral(vector), service.EmbeddingModel); err != nil {
+					return err
+				}
+			}
+			if end < len(chunks) {
+				return nil
+			}
+			// The last batch drops rows left over from a longer, earlier index.
+			_, err := db.Exec(ctx, "DELETE FROM document_chunks WHERE document_id = ? AND chunk_index >= ?", p.DocumentID, len(chunks))
+			return err
+		})
+	}
 }
 
 func validateEmbeddingBatch(vectors [][]float32, expected int) error {
@@ -181,10 +237,37 @@ func (p ProcessDocument) Failed(ctx context.Context, err error) error {
 		msg = string(runes[:500])
 	}
 
-	return saveStatus(ctx, p.DocumentID, db.Values{
+	// The status is saved first: Failed runs once, so a cleanup error must not
+	// leave the document looking as if it were still being processed.
+	if err := saveStatus(ctx, p.DocumentID, db.Values{
 		"status": models.StatusFailed,
 		"error":  msg,
-	})
+	}); err != nil {
+		return err
+	}
+	return p.dropPartialIndex(ctx)
+}
+
+// dropPartialIndex removes the chunks of a document that was only partly
+// indexed, so it cannot answer questions with part of its text. A complete
+// index is kept: then only the summary failed.
+func (p ProcessDocument) dropPartialIndex(ctx context.Context) error {
+	doc, err := model.Find[models.Document](ctx, p.DocumentID)
+	if db.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	saved, err := db.Select[int](ctx, "SELECT count(*) FROM document_chunks WHERE document_id = ?", p.DocumentID)
+	if err != nil {
+		return err
+	}
+	if saved[0] == len(splitIntoChunks(normalizeText(doc.Content), services.From(ctx).ChunkChars)) {
+		return nil
+	}
+	_, err = db.Exec(ctx, "DELETE FROM document_chunks WHERE document_id = ?", p.DocumentID)
+	return err
 }
 
 func (p ProcessDocument) extract(ctx context.Context) (extracted, error) {
@@ -200,12 +283,17 @@ func (p ProcessDocument) extract(ctx context.Context) (extracted, error) {
 		return extracted{}, err
 	}
 
+	service := services.From(ctx)
+	chunks := splitIntoChunks(normalizeText(doc.Content), service.ChunkChars)
+	result := extracted{Total: len(chunks), BatchSize: batchSize(service.EmbeddingBatch), PauseMillis: service.EmbeddingPause.Milliseconds()}
 	if doc.Summary != nil && *doc.Summary != "" {
-		return extracted{HasSummary: true}, nil
+		result.HasSummary = true
+		return result, nil
 	}
 
-	chunks := splitIntoChunks(normalizeText(doc.Content), services.From(ctx).ChunkChars)
-	return extracted{Chunks: chunks}, nil
+	// Only what will be summarized is kept in the workflow's saved state.
+	result.Chunks = chunks[:min(len(chunks), summaryChunks)]
+	return result, nil
 }
 
 func (p ProcessDocument) markSummarizing(ctx context.Context) error {

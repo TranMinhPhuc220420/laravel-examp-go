@@ -1,6 +1,11 @@
 package models
 
-import "time"
+import (
+	"context"
+	"time"
+
+	"go.laravel.com/db"
+)
 
 const (
 	StatusUploaded    = "uploaded"
@@ -24,4 +29,12 @@ type Document struct {
 
 	User   *User           `json:"user,omitzero" model:"belongs_to"`
 	Chunks []DocumentChunk `json:"chunks,omitzero" model:"has_many"`
+}
+
+// BoardDocuments lists a user's documents, newest first, without their content:
+// it can be megabytes each and the board reloads on every status change.
+func BoardDocuments(ctx context.Context, userID int64) ([]Document, error) {
+	return db.Select[Document](ctx, `
+		SELECT id, user_id, title, status, summary, provider, error, created_at, updated_at
+		FROM documents WHERE user_id = ? ORDER BY id DESC`, userID)
 }

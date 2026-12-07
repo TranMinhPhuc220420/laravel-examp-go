@@ -89,7 +89,7 @@ func TestBadUploadsAreRejected(t *testing.T) {
 		"empty":           {"a.txt", []byte{}},
 		"whitespace only": {"a.txt", []byte(" \n\t ")},
 		"bom only":        {"a.txt", []byte("\ufeff")},
-		"too long":        {"a.txt", []byte(strings.Repeat("a", 6001))},
+		"too long":        {"a.txt", []byte(strings.Repeat("a", 1_000_001))},
 	}
 
 	for label, c := range cases {
@@ -107,8 +107,10 @@ func TestBadUploadsAreRejected(t *testing.T) {
 
 func TestTheLimitCountsCharactersAndTheBOMIsDropped(t *testing.T) {
 	client := tests.New(t)
+	// Only the upload is under test: do not process a million characters here.
+	workflowtest.New(client)
 	user := client.Create(factories.User)
-	text := strings.Repeat("あ", 6000)
+	text := strings.Repeat("あ", 1_000_000)
 
 	upload(client.ActingAs(&user), "ja.txt", []byte("\ufeff"+text)).AssertValid()
 
@@ -238,4 +240,42 @@ func TestABoardReloadShowsTheSavedStatus(t *testing.T) {
 	page.ReloadOnly("documents").
 		AssertProp("documents.0.status", "done").
 		AssertPropMissing("documents.0.content")
+}
+
+func TestTheBoardIsToldTheCharacterLimit(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	client.ActingAs(&user).Get("/dashboard").AssertProp("maxInputChars", 1_000_000)
+}
+
+func TestBoardDocumentsLeaveTheContentInTheDatabase(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	older := createDoc(client, user, "older body")
+	newer := createDoc(client, user, "newer body")
+	createDoc(client, client.Create(factories.User), "someone else's")
+
+	got, err := models.BoardDocuments(client.Context(), user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(got) != 2 || got[0].ID != newer.ID || got[1].ID != older.ID {
+		t.Fatalf("unexpected documents %+v", got)
+	}
+	if got[0].Content != "" || got[0].Title != newer.Title || got[0].Status != newer.Status {
+		t.Fatalf("unexpected columns %+v", got[0])
+	}
+}
+
+func TestSummaryPartialMarksOnlyLongDocuments(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	short := createDoc(client, user, "hello")
+	long := createDoc(client, user, manyChunks(12))
+	acting := client.ActingAs(&user)
+
+	acting.Get(fmt.Sprintf("/documents/%d", short.ID)).AssertProp("summaryPartial", false)
+	acting.Get(fmt.Sprintf("/documents/%d", long.ID)).AssertProp("summaryPartial", true)
 }

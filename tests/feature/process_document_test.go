@@ -228,7 +228,7 @@ func TestAnAlreadySummarizedDocumentIsNotSummarizedAgain(t *testing.T) {
 	}))
 
 	run := workflowtest.Start(client, workflows.ProcessDocument{DocumentID: doc.ID})
-	run.AssertCompleted().AssertStepNotRan("summarize chunk 1").AssertStepRan("index chunks")
+	run.AssertCompleted().AssertStepNotRan("summarize chunk 1").AssertStepRan("index chunks 1")
 
 	client.AssertDatabaseHas("documents", db.Values{
 		"id":       doc.ID,

@@ -12,6 +12,7 @@ type AuthUser = {
 
 type BoardProps = {
     documents?: Document[];
+    maxInputChars: number;
 };
 
 type SharedProps = {
@@ -24,7 +25,7 @@ type SharedProps = {
 // which useBoardFlip would read as new data each time.
 const noDocuments: Document[] = [];
 
-export default function Board({ documents = noDocuments }: BoardProps) {
+export default function Board({ documents = noDocuments, maxInputChars }: BoardProps) {
     const { scope, rendered } = useBoardFlip(documents);
     const { auth } = usePage<SharedProps>().props;
 
@@ -62,7 +63,8 @@ export default function Board({ documents = noDocuments }: BoardProps) {
                     <section className="rounded-xl border border-[#1b1b18]/10 bg-white p-6 shadow-xs">
                         <h2 className="text-base font-semibold">Upload a document</h2>
                         <p className="mt-1 text-sm text-[#706f6c]">
-                            Select a UTF-8 <code>.txt</code> or <code>.md</code> file (up to 6,000 characters).
+                            Select a UTF-8 <code>.txt</code> or <code>.md</code> file (up to{' '}
+                            {maxInputChars.toLocaleString('en-US')} characters).
                         </p>
 
                         <Form action="/documents" method="post" resetOnSuccess className="mt-4 flex flex-col gap-3">

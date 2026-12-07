@@ -9,6 +9,7 @@ type AuthUser = {
 
 type ShowProps = {
     document: Document;
+    summaryPartial: boolean;
 };
 
 type SharedProps = {
@@ -24,7 +25,7 @@ const statusBadgeClasses = (status: string) => {
     return 'border-[#1b1b18]/15 bg-[#fafaf9] text-[#706f6c]';
 };
 
-export default function Show({ document }: ShowProps) {
+export default function Show({ document, summaryPartial }: ShowProps) {
     const { auth } = usePage<SharedProps>().props;
 
     return (
@@ -84,6 +85,11 @@ export default function Show({ document }: ShowProps) {
                                 <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#1b1b18]">
                                     {document.summary || 'No summary yet.'}
                                 </p>
+                                {summaryPartial && document.summary && (
+                                    <p className="mt-2 text-xs text-[#706f6c]">
+                                        This summary covers only the beginning of the document.
+                                    </p>
+                                )}
                             </div>
 
                             {document.error && (
